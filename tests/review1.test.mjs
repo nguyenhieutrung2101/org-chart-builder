@@ -49,31 +49,33 @@ const c2 = await ev(() => {
 });
 check('#2 cigs:[] stays empty after reload', c2.afterEmpty === 0, String(c2.afterEmpty));
 check('#2 legacy file without cigs gets 3 defaults', JSON.stringify(c2.afterLegacy) === JSON.stringify(['CI-SM', 'CI-TE', 'CI-OP']), JSON.stringify(c2.afterLegacy));
-check('#8 serializeAll writes v:SCHEMA_V (11)', c2.v === 11, String(c2.v));
+check('#8 serializeAll writes v:SCHEMA_V (12)', c2.v === 12, String(c2.v));
 
-// ---------- #3 CIG delete clears both families; scenOwn note reads current family ----------
+// ---------- #3 CIG: opening one changes nothing, an edit lands only in the current family, delete clears both; the note reads the current family ----------
 const c3 = await ev(() => {
   showTab('rules');                                  // tab ẩn không được vẽ nữa: mở tab Định nghĩa trước khi đụng DOM của nó
-  setRuleMode('vline'); setCurCig('c1');          // clones Common into vlineGrids.c1
-  const cloned = !!vlineGrids.c1 && !ruleGrids.c1;
-  const note = (document.querySelector('#scenNote') || document.querySelector('.scenNote') || { textContent: '' }).textContent;
-  const noteAll = document.body.innerText;
-  const noteOk = note === tf('scenOwn', { code: 'CI-SM' });
-  setRuleMode('flow'); setCurCig('c1');           // clone into ruleGrids.c1 too
+  const note = () => document.querySelector('#scenNote').textContent;
+  mutate(null, () => roleBoxes.push({ id: 'r' + (rseq++), kind: 'free', title: 'X', person: '' })); const rid = roleBoxes[roleBoxes.length - 1].id;
+  setRuleMode('vline'); setCurCig('c1');
+  const opened = !vlineGrids.c1 && !ruleGrids.c1, noteOpen = note() === tf('scenFollow', { code: 'CI-SM', n: 0 });
+  dropRole('Đỏ', 'TĐ2', rid);
+  const split = !!vlineGrids.c1 && !ruleGrids.c1, noteOwn = note() === tf('scenOwn', { code: 'CI-SM', n: 1 });
+  setRuleMode('flow'); const noteFlow = note() === tf('scenFollow', { code: 'CI-SM', n: 0 });
+  dropRole('Đỏ', 'TĐ2', rid);
   const both = !!vlineGrids.c1 && !!ruleGrids.c1;
   const row = [...document.querySelectorAll('input')].find(i => i.value === 'CI-SM').closest('tr');
   row.querySelector('button.danger').click();
-  return { cloned, noteOk, both, r: 'c1' in ruleGrids, v: 'c1' in vlineGrids, left: cigs.map(c => c.code) };
+  return { opened, noteOpen, split, noteOwn, noteFlow, both, r: 'c1' in ruleGrids, v: 'c1' in vlineGrids, left: cigs.map(c => c.code) };
 });
-check('#3 vline-mode clone lands only in vlineGrids', c3.cloned);
-check('#3 scenOwn note shown in vline mode (reads gridFamily())', c3.noteOk);
+check('#3 opening a CIG creates no rules; the first vline-mode edit lands only in vlineGrids', c3.opened && c3.split, JSON.stringify(c3));
+check('#3 the CIG note counts own cells of the current mode (reads gridFamily())', c3.noteOpen && c3.noteOwn && c3.noteFlow, JSON.stringify(c3));
 check('#3 delete CIG removes ruleGrids AND vlineGrids entries', c3.both && !c3.r && !c3.v && c3.left.length === 2, JSON.stringify(c3));
 
 // ---------- #4 deleting a chart node prunes its role boxes + cells, with toast; undo restores ----------
 const c4 = await ev(() => {
   setRuleMode('flow'); setCurCig('');
   const a = rootIds[0]; const b = nodes.get(a).children[0];
-  const rid = 'r' + (rseq++); roleBoxes.push({ id: rid, kind: 'node', nodeId: b, pdBelow: false });
+  const rid = 'r' + (rseq++); roleBoxes.push({ id: rid, kind: 'node', nodeId: b });
   dropRole('Vàng', 'TĐ2', rid); dropRole('Đỏ', 'TĐ3', rid);
   const usedBefore = usageCount(rid);
   delNode(b);
@@ -133,13 +135,13 @@ check('#7 palette dragstart/dragend toggle body.rdrag', c7.viaEvents === true, S
 // ---------- #8 newer-file warning via loadJSON ----------
 const c8 = await page.evaluate(async () => {
   const mk = (o) => new File([JSON.stringify(o)], 'x.json', { type: 'application/json' });
-  loadJSON(mk({ v: 12, roots: [] })); await new Promise(r => setTimeout(r, 100));
+  loadJSON(mk({ v: 13, roots: [] })); await new Promise(r => setTimeout(r, 100));
   const t11 = document.getElementById('msg').textContent;
   loadJSON(mk({ v: 11, roots: [] })); await new Promise(r => setTimeout(r, 100));
   const t10 = document.getElementById('msg').textContent;
-  return { t11, t10, exp11: tf('msgNewerFile', { v: 12, s: 11 }), exp10: t('msgOpened') };
+  return { t11, t10, exp11: tf('msgNewerFile', { v: 13, s: 12 }), exp10: t('msgOpened') };
 });
-check('#8 v:12 file warns', c8.t11 === c8.exp11, c8.t11);
+check('#8 v:13 file warns', c8.t11 === c8.exp11, c8.t11);
 check('#8 v:11 file opens normally', c8.t10 === c8.exp10, c8.t10);
 
 // ---------- misc ----------

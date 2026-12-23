@@ -268,7 +268,7 @@ const rt = await ev(() => {
   applyState(saved); renderAll();
   return out;
 });
-check('round-trip keeps doc layer (logo/autoH), annot/hc/hideLv/rowShift/stack', rt.v === 11 && rt.page === 'A3' && rt.orient === 'P' && rt.logo === true && rt.autoH === false && rt.font === 'times' && rt.notes === 2 && rt.annot === 'A' && rt.hc === 4 && rt.hideLv === true && rt.rowShift === 1 && rt.stack === true, JSON.stringify(rt));
+check('round-trip keeps doc layer (logo/autoH), annot/hc/hideLv/rowShift/stack', rt.v === 12 && rt.page === 'A3' && rt.orient === 'P' && rt.logo === true && rt.autoH === false && rt.font === 'times' && rt.notes === 2 && rt.annot === 'A' && rt.hc === 4 && rt.hideLv === true && rt.rowShift === 1 && rt.stack === true, JSON.stringify(rt));
 check('file without presentation fields loads with defaults', rt.legacyDoc === 'A4L0falseappclassic|0' && rt.legacyFlags === false, rt.legacyDoc);
 
 // ---- chuyển module: cùng cây ----

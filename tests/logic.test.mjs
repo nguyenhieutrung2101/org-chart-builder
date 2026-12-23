@@ -116,7 +116,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   A.nodes.get(A.rootIds[0]).collapsed = true;
   check('collapsed root hides the whole subtree from the layout', A.layout().vis.size === 1);
   A.nodes.get(A.rootIds[0]).collapsed = false;
-  // engine: CBQLNS cố định, phạm vi theo nhánh, REST, uỷ quyền pdBelow, ngành dọc
+  // engine: CBQLNS cố định, phạm vi theo nhánh, "Còn lại", tự PD theo ô, ngành dọc
   const root = A.rootIds[0], kids = A.nodes.get(root).children;
   A.setBranch(kids[0], 'SM'); const cbSM = kids[0]; A.toggleStar(cbSM);
   const cbRest = kids[1]; A.toggleStar(cbRest);
@@ -124,19 +124,21 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   A.addFreeRole(); const rSM = A.roleBoxes[1].id; A.roleBoxes[1].title = 'Sales head';
   A.dropRole('Xanh', 'TĐ2', rAll); A.cycleScope('Xanh', 'TĐ2', 'ALL'); A.dropRole('Xanh', 'TĐ2', rSM);   // ALL -> VH, box thứ hai vào phạm vi trống kế tiếp (SM)
   A.cycleScope('Xanh', 'TĐ2', 'IT');                                                                  // chip không tồn tại -> bỏ qua, không hỏng ô
-  const cell = A.ruleGrids[''].Xanh['TĐ2'];
-  const seg = (id) => A.segmentOf(A.nodes.get(id));
+  const cell = A.ruleGrids[''].Xanh['TĐ2'], bmo = (id) => ({ id: 'x' + id, cbqlns: id });
+  const sign = (id, flow, col) => { const S = A.approvalState(); return A.stepText(S, A.resolveStep(S, bmo(id), flow, col, '')); };
   check('cycling ALL -> VH then dropping a second box fills the next free scope; cycling a missing chip is ignored', !cell.ALL && cell.VH === rAll && cell.SM === rSM && Object.keys(cell).length === 2, JSON.stringify(cell));
-  check('resolveCell: SM branch picks the SM box, REST branch falls back to "—" when only branch scopes exist; fixed BMO cell shows the BMO',
-    A.resolveCell('Xanh', 'TĐ2', seg(cbSM), A.nodes.get(cbSM)) === 'Sales head' && A.resolveCell('Xanh', 'TĐ2', seg(cbRest), A.nodes.get(cbRest)) === '—' && A.resolveCell('Xanh', 'PD', 'REST', A.nodes.get(cbRest)) === A.roleText(A.nodes.get(cbRest)),
-    [A.resolveCell('Xanh', 'TĐ2', seg(cbSM), A.nodes.get(cbSM)), A.resolveCell('Xanh', 'TĐ2', seg(cbRest), A.nodes.get(cbRest))].join(' | '));
+  A.setLang('vi');
+  check('engine: the SM branch gets the SM box; a BMO outside the named branches is reported as having no rule, not as "no such step"; the fixed cell shows the BMO',
+    sign(cbSM, 'Xanh', 'TĐ2') === 'Sales head' && sign(cbRest, 'Xanh', 'TĐ2') === '(chưa có luật cho nhánh Còn lại)' && sign(cbRest, 'Xanh', 'TĐ3') === '—' && sign(cbRest, 'Xanh', 'PD') === A.roleText(A.nodes.get(cbRest)),
+    [sign(cbSM, 'Xanh', 'TĐ2'), sign(cbRest, 'Xanh', 'TĐ2')].join(' | '));
   A.$ = (id) => id === 'rolePick' ? { value: root } : A.stubEl(); A.addNodeRole(); A.$ = A.stubEl;
-  const rNode = A.roleBoxes[2]; rNode.pdBelow = true; A.dropRole('Vàng', 'PD', rNode.id);
-  check('pdBelow: BMO under the chart box signs instead of the box', A.resolveCell('Vàng', 'PD', 'REST', A.nodes.get(cbRest)).startsWith(A.roleText(A.nodes.get(cbRest))));
+  const rNode = A.roleBoxes[2]; A.dropRole('Vàng', 'PD', rNode.id); const boss = sign(cbRest, 'Vàng', 'PD');
+  A.setSelfPd('Vàng', 'PD', 'ALL', true);
+  check('"BMO below approves": the BMO under the chart box signs instead of the box', boss === A.roleText(A.nodes.get(root)) && sign(cbRest, 'Vàng', 'PD') === A.roleText(A.nodes.get(cbRest)) + A.t('pdDelegatedNote'), boss + ' | ' + sign(cbRest, 'Vàng', 'PD'));
   A.vAddRoot(); const vr = A.vroots[0]; A.vnodes.get(vr).title = 'Global head';
   A.$ = (id) => id === 'vImportPick' ? { value: cbRest } : A.stubEl(); A.vsel = vr; A.vImport(); A.$ = A.stubEl;
   A.setRuleMode('vline'); A.dropRole('Đỏ', 'TĐ2', A.VLINE);
-  check('vertical-line mode: the VLINE box resolves to the BMO\'s superior on the vertical tree', A.resolveCell('Đỏ', 'TĐ2', 'REST', A.nodes.get(cbRest), A.vlineGrids['']) === 'Global head' && A.checkInvariants().length === 0);
+  check('vertical-line mode: the VLINE box resolves to the BMO\'s superior on the vertical tree', sign(cbRest, 'Đỏ', 'TĐ2') === 'Global head' && sign(cbSM, 'Đỏ', 'TĐ2') === A.t('noVlineDef') && A.checkInvariants().length === 0);
 }
 
 // ---------- F1: getter chỉ đọc; đổi mode giữ fallback về Chung; RENDER KHÔNG ĐƯỢC ĐỔI DOCUMENT (renderer thật, DOM giả) ----------
@@ -145,13 +147,14 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   A.addFreeRole(); A.roleBoxes[0].title = 'Common approver'; const rid = A.roleBoxes[0].id;
   A.dropRole('Xanh', 'TĐ2', rid);                                            // luật Chung, mode Luồng
   A.setRuleMode('vline'); A.dropRole('Xanh', 'TĐ2', rid); A.setRuleMode('flow');   // luật Chung, mode Ngành dọc
-  A.setCurCig('c1');                                                         // mở CIG c1 ở mode Luồng -> clone Chung (chủ ý)
-  const own = { flow: !!A.ruleGrids.c1, vline: !!A.vlineGrids.c1 };
-  A.setRuleMode('vline');                                                    // đổi mode khi c1 chưa có luật riêng ở family này
-  const after = A.resolveCell('Xanh', 'TĐ2', 'REST', null, A.gridFor('c1'));
-  check('REGRESSION F1: switching mode with a CIG selected keeps the Common fallback (renderer creates no empty override)', after === 'Common approver' && A.vlineGrids.c1 === undefined && own.flow && !own.vline, JSON.stringify({ after, own, vlineC1: A.vlineGrids.c1 }));
-  A.dropRole('Đỏ', 'TĐ3', rid);                                              // sửa luật của c1 ở mode Ngành dọc -> lúc này mới clone Chung rồi áp thay đổi
-  check('first edit of an inherited CIG clones Common then applies the change (Common untouched)', !!A.vlineGrids.c1 && A.vlineGrids.c1.Xanh['TĐ2'].ALL === rid && A.vlineGrids.c1['Đỏ']['TĐ3'].ALL === rid && !A.vlineGrids['']['Đỏ']);
+  const clean = stable(A.serializeAll()) + A.undoStack.length;
+  A.setCurCig('c1');                                                         // mở CIG chỉ là đổi chỗ xem: không tạo gì trong tài liệu
+  const opened = stable(A.serializeAll()) + A.undoStack.length === clean;
+  A.setRuleMode('vline');                                                    // đổi mode khi đang xem c1
+  const S = A.approvalState(), after = A.stepText(S, A.resolveStep(S, { id: 'g', cbqlns: null }, 'Xanh', 'TĐ2', 'c1'));
+  check('REGRESSION F1 / A4: opening a CIG changes nothing, and switching mode with it selected keeps following Common', opened && after === 'Common approver' && !A.vlineGrids.c1 && !A.ruleGrids.c1, JSON.stringify({ opened, after }));
+  A.dropRole('Đỏ', 'TĐ3', rid);
+  check('the first edit in a CIG creates only that cell; every other cell keeps following Common', stable(A.vlineGrids.c1) === stable({ 'Đỏ': { 'TĐ3': { ALL: rid } } }) && !A.vlineGrids['']['Đỏ'], JSON.stringify(A.vlineGrids));
   A.addRoot(); A.addGroup(); A.addFc(); A.vAddRoot(); A.curCig = 'c2';       // c2 tồn tại nhưng chưa có luật riêng ở cả 2 mode (đúng tình huống F1)
   const snapshot = () => stable(A.serializeAll()) + '|' + A.undoStack.length + '|' + A.dirty + '|' + A.lastSnapKey;
   const impure = ['org', 'vline', 'rules', 'flow'].map(tab => { A.curTab = tab; const b = snapshot(); A.renderAll(); A.renderTab(tab); A.refreshView(); return b === snapshot() ? '' : tab; }).filter(Boolean);
@@ -436,6 +439,142 @@ const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
     if (c) cut++; if (o) over++;
   }
   check('REGRESSION C1: in 3,000 random trees with stacked groups no connector runs through a box and no two boxes overlap', cut === 0 && over === 0, cut + ' cut, ' + over + ' overlapping of ' + trees);
+}
+
+// ================= Đợt 2: luật duyệt nói rõ thiếu gì, "Còn lại" đúng nghĩa, CIG theo Chung =================
+// Nhánh trong sample(): g1, g2 = Vận hành (VH) · g3 = Kinh doanh (SM)
+const setRules = (A, rules, cig) => A.mutate(null, () => { A.gridFamily()[cig || ''] = JSON.parse(JSON.stringify(rules)); });
+const signer = (A, gid, flow, col, cig) => { const S = A.approvalState(); return A.stepText(S, A.resolveStep(S, S.groups.find(g => g.id === gid) || null, flow, col, cig || '')).replace(/\n/g, ' · '); };
+{ // A2 + A5: "Còn lại" = mọi nhánh chưa có tên trong ô; "—" chỉ còn nghĩa "không có bước này"
+  const A = sample(); A.setLang('vi');
+  setRules(A, { 'Đỏ': { 'TĐ2': { VH: 'r1', REST: 'r3' }, 'TĐ3': { VH: 'r1' }, 'TĐ4': { VH: 'r1', REST: A.NONE }, 'PD': { ALL: 'r2' } } });
+  const got = ['TĐ2', 'TĐ3', 'TĐ4', 'TĐ*', 'PD'].map(c => signer(A, 'g1', 'Đỏ', c) + ' / ' + signer(A, 'g3', 'Đỏ', c)).join(' ; ');
+  check('A2 / A5: "Others" covers a branch not named in the cell; a branch without a rule says so; "No such step" and an unused cell give "—"',
+    got === 'R1 / R3 ; R1 / (chưa có luật cho nhánh Kinh doanh) ; R1 / — ; — / — ; R2 / R2', got);
+  A.mutate(null, () => { A.fcGroups[2].cbqlns = null; });
+  const nob = ['TĐ1', 'TĐ2', 'PD'].map(c => signer(A, 'g3', 'Đỏ', c)).join(' ; '), fcAlone = signer(A, 'none', 'Đỏ', 'TĐ2');
+  check('a group without a BMO is never given an approver by guessing its branch; "All" cells still work', nob === '(chưa gán CBQLNS) ; (chưa gán CBQLNS) ; R2' && fcAlone === '(chưa gán CBQLNS)', nob);
+  check('an empty approval cell is reported instead of "—"', signer(A, 'g1', 'Tím', 'PD') === '(chưa có PD)' && signer(A, 'g1', 'Tím', 'TĐ2') === '—');
+}
+{ // A3: tick "Cấp dưới tự PD" là của từng ô
+  const A = sample(); A.setLang('vi');
+  A.dropRole('Vàng', 'PD', 'r4'); A.dropRole('Đỏ', 'PD', 'r4'); A.setSelfPd('Vàng', 'PD', 'ALL', true);
+  check('A3: ticking "BMO below approves" in one cell leaves the same box in another cell alone; a BMO outside the box still goes up',
+    signer(A, 'g1', 'Vàng', 'PD') === 'GĐ A · An · (CBQLNS tự PD)' && signer(A, 'g1', 'Đỏ', 'PD') === 'COO · Ông Hai' && signer(A, 'g3', 'Vàng', 'PD') === 'COO · Ông Hai',
+    [signer(A, 'g1', 'Vàng', 'PD'), signer(A, 'g1', 'Đỏ', 'PD'), signer(A, 'g3', 'Vàng', 'PD')].join(' | '));
+  const cell = () => JSON.stringify(A.ruleGrids['']['Vàng']['PD']);
+  A.cycleScope('Vàng', 'PD', 'ALL'); const moved = cell();
+  A.dropRole('Vàng', 'PD', 'r1'); A.removeAssign('Vàng', 'PD', 'VH'); A.cycleScope('Vàng', 'PD', 'SM'); const other = cell();
+  A.undo(); A.undo(); A.undo(); A.undo(); const h = A.undoStack.length; A.dropRole('Vàng', 'PD', 'r4'); const same = cell(), noStep = A.undoStack.length === h;
+  A.dropRole('Vàng', 'PD', 'r1'); const replaced = cell();
+  check('the tick follows its box to another scope, stays when the same box is dropped again, and never passes to a new box',
+    moved === '{"VH":"r4","self":{"VH":true}}' && !/self/.test(other) && same === '{"ALL":"r4","self":{"ALL":true}}' && noStep && replaced === '{"ALL":"r1"}', [moved, other, same, replaced].join(' | '));
+}
+{ // A4: CIG luôn theo Chung, chỉ ô đã sửa mới tách
+  const A = sample(); A.setLang('vi');
+  setRules(A, { 'Đỏ': { 'TĐ2': { ALL: 'r1' }, 'TĐ3': { VH: 'r1', SM: 'r2' }, 'PD': { ALL: 'r3' } } });
+  A.setCurCig('c1'); A.dropRole('Đỏ', 'PD', 'r2'); const toast = lastToast(A);
+  A.setCurCig(''); A.dropRole('Đỏ', 'TĐ2', 'r3');
+  check('REGRESSION A4: after a CIG changed one cell, later edits of Common still reach its other cells',
+    signer(A, 'g1', 'Đỏ', 'TĐ2', 'c1') === 'R3' && signer(A, 'g1', 'Đỏ', 'PD', 'c1') === 'R2' && signer(A, 'g1', 'Đỏ', 'PD', 'c2') === 'R3' && signer(A, 'g1', 'Đỏ', 'PD') === 'R3', JSON.stringify(A.ruleGrids));
+  check('replacing an approver in a CIG says it applies to that CIG only', /R3/.test(toast) && /R2/.test(toast) && /chỉ cho CI-SM/.test(toast), toast);
+  A.setCurCig('c1'); A.dropRole('Đỏ', 'PD', 'r3');
+  check('an own cell edited back to the Common content follows Common again', !A.ruleGrids.c1, JSON.stringify(A.ruleGrids.c1));
+  A.removeAssign('Đỏ', 'TĐ2', 'ALL'); const none = JSON.stringify(A.ruleGrids.c1), said = lastToast(A), text = signer(A, 'g1', 'Đỏ', 'TĐ2', 'c1');
+  A.followCommon('Đỏ', 'TĐ2');
+  check('✕ on the last approver of an inherited cell means "this CIG has no such step" (said in a toast); ↺ brings Common back',
+    none === '{"Đỏ":{"TĐ2":{"ALL":"none"}}}' && /CI-SM/.test(said) && /TĐ2/.test(said) && /Ctrl\+Z/.test(said) && text === '—' && !A.ruleGrids.c1 && signer(A, 'g1', 'Đỏ', 'TĐ2', 'c1') === 'R3', none + ' | ' + said);
+  A.removeAssign('Đỏ', 'TĐ3', 'SM'); A.dropRole('Đỏ', 'PD', 'r1'); A.setRuleMode('vline'); A.dropRole('Đỏ', 'PD', 'r1'); A.setRuleMode('flow');
+  const n = A.ownCount('c1'); A.followCommonAll(); const all = lastToast(A), left = [!!A.ruleGrids.c1, !!A.vlineGrids.c1].join(); A.undo();
+  check('"Follow Common everywhere" drops the own cells of the current mode only, says how many, and one Undo brings them back', n === 2 && /2 ô/.test(all) && left === 'false,true' && A.ownCount('c1') === 2, n + ' | ' + all + ' | ' + left);
+  A.setCurCig(''); A.confirm = () => true; A.deleteRole(A.roleBoxes.find(r => r.id === 'r1')); const S = A.approvalState();
+  check('deleting the role box a CIG cell relied on leaves that cell visibly empty, not silently on Common',
+    JSON.stringify(A.ruleGrids.c1['Đỏ']['PD']) === '{}' && signer(A, 'g1', 'Đỏ', 'PD', 'c1') === '(chưa có PD)' && signer(A, 'g1', 'Đỏ', 'PD') === 'R3' && A.usageCount('r1') === 0 && A.checkInvariants().length === 0, JSON.stringify(A.ruleGrids));
+  A.mutate(null, () => { A.fcGroups[0].byCig = true; });
+  const rows = A.checkList(A.approvalState()).map(x => x.kind + ':' + x.cig + ':' + x.flow + ':' + x.col);
+  check('and the rule check lists it under the CIG', rows.includes('noPd:c1:Đỏ:PD'), rows.join(' '));
+}
+{ // Nâng cấp file cũ: luật tra đúng như app bản v11 (viết lại ở đây làm chuẩn), trừ những chỗ chủ ý đổi nghĩa
+  const A = loadApp(); A.setLang('vi'); const diff = [], seen = {}; let cells = 0;
+  const F = A.FLOWS, C = A.COLS, BR = A.BRANCHES;
+  for (let seed = 1; seed <= 160; seed++){
+    const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], all = []; let n = 0;
+    const mk = (d) => { const o = { id: 'n' + (++n), t: 'T1', title: 'Box ' + n, star: r() < .5, br: r() < .35 ? pick(BR) : '', children: [] }; all.push(o); if (d < 3) for (let i = Math.floor(r() * 3.2); i > 0; i--) o.children.push(mk(d + 1)); return o; };
+    const roots = [mk(0)], up = {}; (function walk(o, p){ up[o.id] = p; o.children.forEach(c => walk(c, o)); })(roots[0], null);
+    const roleBoxes = [1, 2, 3, 4, 5, 6].map(i => i % 2 ? { id: 'r' + i, kind: 'free', title: 'Role ' + i, person: '' } : { id: 'r' + i, kind: 'node', nodeId: pick(all).id, pdBelow: r() < .5 });
+    const cell = () => { if (r() < .4) return { ALL: 'r' + (1 + Math.floor(r() * 6)) }; const o = {}; BR.concat('REST').forEach(s => { if (r() < .45) o[s] = 'r' + (1 + Math.floor(r() * 6)); }); return Object.keys(o).length ? o : { REST: 'r1' }; };
+    const grid = {}; F.forEach(f => C.forEach(c => { if (A.FIXED_CBQLNS[f] !== c && r() < .75) (grid[f] = grid[f] || {})[c] = cell(); }));
+    const own = clone(grid); F.forEach(f => C.forEach(c => { if (A.FIXED_CBQLNS[f] === c) return; const z = r(); if (z < .15 && own[f]) delete own[f][c]; else if (z < .3) (own[f] = own[f] || {})[c] = cell(); }));
+    const grids = { '': grid, c1: own, c2: {} };
+    const groups = [1, 2, 3, 4, 5].map(i => ({ id: 'g' + i, code: 'G' + i, name: '', cbqlns: r() < .85 ? pick(all).id : null, byCig: true }));
+    // chuẩn: cách tra của v11 -> tên box ký, '—' nếu ô không có luật cho nhánh, '*' + tên nếu CBQLNS tự PD
+    const old = (g, f, c, cig) => { const b = g.cbqlns && all.find(x => x.id === g.cbqlns); if (A.FIXED_CBQLNS[f] === c) return b ? b.title : '?';
+      let seg = 'REST'; for (let x = b; x; x = up[x.id]) if (x.br){ seg = x.br; break; }
+      const a = ((grids[cig] || grid)[f] || {})[c], rid = a && (a.ALL || a[seg]); if (!rid) return '—';
+      const rb = roleBoxes.find(x => x.id === rid); if (rb.kind === 'free') return rb.title;
+      if (rb.pdBelow && b) for (let x = up[b.id]; x; x = up[x.id]) if (x.id === rb.nodeId) return '*' + b.title;
+      return all.find(x => x.id === rb.nodeId).title; };
+    A.applyState(clone({ v: 11, roots, fcGroups: groups, fcs: [], roleBoxes, ruleGrids: grids, vlineGrids: { '': {} }, ruleMode: 'flow', vroots: [], cigs: [{ id: 'c1', code: 'C1', name: '' }, { id: 'c2', code: 'C2', name: '' }, { id: 'c3', code: 'C3', name: '' }] }));
+    const S = A.approvalState(), gains = new Set(A.restGains(S).map(x => x.cig + x.flow + x.col));
+    if (A.checkInvariants().length) diff.push(seed + ' invariants ' + A.checkInvariants()[0]);
+    groups.forEach(g => ['c1', 'c2', 'c3'].forEach(cig => F.forEach(f => A.resolveRow(S, g, f, cig).forEach((x, i) => {
+      const was = old(g, f, C[i], cig), now = x.st !== 'ok' ? { none: '—', noBmo: '?', noPd: 'noPd', noRule: 'noRule' }[x.st] : x.self ? '*' + S.nodes.get(x.by.id).title : x.by.kind === 'role' ? S.roles.get(x.by.id).title : S.nodes.get(x.by.id).title;
+      cells++;
+      const why = was === now ? 'same' : was === '—' && (now === 'noPd' || now === 'noRule') ? 'said to be missing' : now === '?' && !g.cbqlns ? 'no BMO, no guess'
+        : was === '—' && x.scope === 'REST' && x.br !== 'REST' && gains.has(x.src + f + C[i]) ? 'Others covers the branch, reported' : '';
+      if (why) seen[why] = (seen[why] || 0) + 1; else diff.push(seed + ' ' + [g.id, cig, f, C[i], was, now].join(' '));
+    }))));
+  }
+  check('MIGRATION: 160 random v11 files keep the approver of every cell, except where a gap is now named, a BMO is missing, or "Others" now covers a branch (each such cell is reported)',
+    diff.length === 0 && Object.keys(seen).length === 4, diff.length ? diff.slice(0, 4).join(' | ') : cells + ' cells: ' + JSON.stringify(seen));
+  A.applyState({ v: 11, roots: [{ id: 'n1', t: 'CC', title: 'Boss', children: [{ id: 'n2', t: 'T1', star: true, title: 'A' }] }], cigs: [{ id: 'c1', code: 'C1', name: '' }, { id: 'c2', code: 'C2', name: '' }],
+    roleBoxes: [{ id: 'r1', kind: 'node', nodeId: 'n1', pdBelow: true }, { id: 'r2', kind: 'free', title: 'X', person: '', pdBelow: true }],
+    ruleGrids: { '': { 'Đỏ': { 'TĐ2': { VH: 'r2', REST: 'r1' }, 'PD': { ALL: 'r1' } } }, c1: { 'Đỏ': { 'TĐ2': { VH: 'r2', REST: 'r1' }, 'PD': { ALL: 'r2' } } }, c2: { 'Đỏ': { 'TĐ2': { REST: 'r1', VH: 'r2' }, 'PD': { ALL: 'r1' } } } },
+    vlineGrids: { '': { 'Tím': { 'PD': { ALL: 'r1' } } }, c1: {} } });
+  const out = JSON.stringify([A.ruleGrids, A.vlineGrids, A.roleBoxes.map(x => 'pdBelow' in x)]);
+  check('MIGRATION: the old tick moves into every cell of its chart box, full CIG copies shrink to the cells that differ, a cell the CIG had removed becomes "No such step"',
+    out === JSON.stringify([{ '': { 'Đỏ': { 'TĐ2': { VH: 'r2', REST: 'r1', self: { REST: true } }, 'PD': { ALL: 'r1', self: { ALL: true } } } }, c1: { 'Đỏ': { 'PD': { ALL: 'r2' } } } },
+      { '': { 'Tím': { 'PD': { ALL: 'r1', self: { ALL: true } } } }, c1: { 'Tím': { 'PD': { ALL: 'none' } } } }, [false, false]]), out);
+}
+{ // Mở file cũ: nói ra những ô có thêm người duyệt; bấm "Đã xem", lưu rồi mở lại, hoặc Ctrl+Z về tài liệu trước thì thôi nhắc
+  const A = sample(); A.setLang('vi'); const wait = () => new Promise(r => setTimeout(r, 5)), file = (o) => ({ name: 'x.json', text: () => Promise.resolve(JSON.stringify(o)) });
+  setRules(A, { 'Đỏ': { 'TĐ2': { VH: 'r1', REST: 'r3' }, 'PD': { ALL: 'r2' } } });
+  const now = clone(A.serializeAll()), old = Object.assign(clone(now), { v: 11 }), note = () => A.checkList(A.approvalState()).filter(x => x.kind === 'restGain');
+  A.dirty = true; A.loadJSON(file(old)); await wait();
+  const toast = lastToast(A), list = note(), S = A.approvalState(), view = list[0] && A.issueView(S, list[0]);
+  check('opening an old file reports the cells where "Others" now approves for more branches, in the toast and in the rule check',
+    /1 ô/.test(toast) && list.length === 1 && view.chips.map(c => c.label).join() === 'Đỏ TĐ2: Kinh doanh' && view.act.label === A.t('ckSeen'), toast + ' | ' + JSON.stringify(view));
+  A.undo(); const back = note().length; A.loadJSON(file(old)); await wait(); view.act.go(); const seen = note().length;
+  A.loadJSON(file(now)); await wait();
+  check('the note goes away with Undo to the previous document, with "Got it", and for a file saved by this version', back === 0 && seen === 0 && note().length === 0 && !/ô/.test(lastToast(A)), [back, seen, note().length, lastToast(A)].join(' | '));
+}
+{ // A6 + A13: bảng Kiểm tra luật
+  const A = sample(); A.setLang('vi');
+  A.mutate(null, () => {
+    A.fcGroups.push({ id: 'g4', code: 'FCG04', name: 'Chưa có CBQLNS', cbqlns: null, byCig: false }, { id: 'g5', code: 'fcg01', name: 'Trùng mã', cbqlns: 'n2', byCig: true });
+    A.fcs.push({ id: 'f3', code: 'F3', name: '', groupId: null }, { id: 'f4', code: ' f1 ', name: '', groupId: 'g1' });
+    A.nodes.get('n5').star = false;
+    A.roleBoxes.push({ id: 'r5', kind: 'free', title: 'Kiêm nhiệm', person: 'ông  hai' });
+  });
+  setRules(A, { 'Đỏ': { 'TĐ2': { VH: 'r1' }, 'TĐ3': { ALL: 'r5' }, 'PD': { ALL: 'r4' } }, 'Vàng': { 'PD': { ALL: 'r1' } }, 'Tím': { 'PD': { ALL: 'none' } }, 'NNS': { 'PD': { ALL: 'r2' } } });
+  setRules(A, { 'Vàng': { 'PD': { ALL: 'r2' } } }, 'c1');
+  const S = A.approvalState(), list = A.checkList(S), ids = (x) => (x.groups || []).map(g => g.id).join('+');
+  const got = list.map(x => [x.bad ? 'E' : 'W', x.kind, x.cig || '', x.flow || '', x.col || '', (x.brs || []).join('+'), ids(x)].join(':'));
+  const want = ['E:noBmo:::::g4', 'E:noRule::Đỏ:TĐ2:SM:g3', 'E:fcNoGroup:::::', 'W:unstar:::::g2', 'W:same::Đỏ:PD::g1+g2+g3+g4', 'W:same::Đỏ:PD::g5', 'W:cigHidden:::::g1+g2+g3+g4', 'W:dupFc:::::', 'W:dupGrp:::::'];
+  check('A6 / A13: the rule check names every gap and every place worth a look, grouped by the cell to fix; "No such step" and unused steps are not reported', JSON.stringify(got) === JSON.stringify(want), got.join('  '));
+  const same = list.filter(x => x.kind === 'same').map(x => x.cols.join('+') + ' ' + A.issueView(S, x).text);
+  check('one person signing several steps is found by name (case, spacing) and by box, including the fixed BMO step', /^TĐ3\+PD .*Kiêm nhiệm · ông {2}hai/.test(same[0]) && /^TĐ1\+TĐ3\+PD .*COO · Ông Hai/.test(same[1]), same.join(' | '));
+  A.setRuleMode('vline'); setRules(A, { 'Đỏ': { 'PD': { ALL: A.VLINE } } });
+  const v = A.ruleIssues(A.approvalState()).filter(x => x.kind === 'noVline').map(ids).join();
+  check('vertical-line mode: groups whose BMO has no superior on that tree are listed', v === 'g2', v);
+  A.setRuleMode('flow'); const F = A.flowTsv(); let copied = ''; A.copyText = (txt, m) => { copied = m; }; A.copyFlowTable();
+  check('the copied table spells out the gaps, and the copy message says how many places still lack an approver', F.includes('(chưa có luật cho nhánh Kinh doanh)') && /còn 3 chỗ/.test(copied), copied);
+}
+{ // Dữ liệu luật luôn ở dạng chuẩn: mutate từ chối các dạng hỏng
+  const A = sample(), before = stable(A.serializeAll()), tryIt = (fn) => { let e = ''; try { A.mutate(null, fn); } catch (x) { e = x.message; } return e && stable(A.serializeAll()) === before; };
+  const bad = [() => { A.ruleGrids.c1 = {}; }, () => { A.ruleGrids['']['Đỏ'] = { 'TĐ2': {} }; }, () => { A.ruleGrids['']['Đỏ'] = { 'TĐ1': { ALL: 'r1' } }; }, () => { A.ruleGrids['']['Đỏ'] = { 'TĐ2': { ALL: 'r1', VH: 'r2' } }; },
+    () => { A.ruleGrids['']['Đỏ'] = { 'TĐ2': { ALL: 'r1', self: { ALL: true } } }; }, () => { A.ruleGrids['']['Đỏ'] = { 'TĐ2': { VH: 'r4', self: { SM: true } } }; }, () => { delete A.vlineGrids['']; }].map(tryIt);
+  check('malformed rule cells are refused and rolled back (empty grid / cell, rule on the fixed step, "All" next to a branch, a tick without a chart box)', bad.every(Boolean), bad.join());
 }
 
 // ---------- FUZZ: 5 seed × 2.000 thao tác ngẫu nhiên, mỗi seed một luồng (tests/_fuzz.mjs) ----------

@@ -65,7 +65,7 @@ const d = await ev(() => {
   out.visibleGroups = [...document.querySelectorAll('#grpTbody tr[data-gid]')].filter(tr => tr.style.display !== 'none').length;
   document.getElementById('grpFilter').value = ''; applyGrpFilter();
   // flowBlocks equivalence: group view codes + FC view group labels
-  const gv = flowBlocks(); flowViewByFc = true; const fv = flowBlocks(); flowViewByFc = false;
+  const gv = flowBlocks(approvalState()); flowViewByFc = true; const fv = flowBlocks(approvalState()); flowViewByFc = false;
   out.groupViewFcLine = gv.find(b => b.head.startsWith('FCG3 ')).head.split('\n').pop();
   out.fcViewGroupLine = fv.find(b => b.head.startsWith('FC3\n')).head.split('\n')[2];
   out.fcViewNoGroup = fv.find(b => b.head.startsWith('FC0\n')).head.split('\n')[2]; out.noGroupLabel = t('optNoGroup');

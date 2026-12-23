@@ -119,6 +119,8 @@
         <div class="entry new">
           <div class="ver">v15 <small>09/2026</small></div>
           <ul>
+            <li><span class="tag flow" data-i18n="tagFlow">Flow</span><span data-i18n="l15h">Clearer approval rules: the result table marks missing approvers in red and says what is missing; hover over a cell to see why that person approves; Rule check lists every place to fix and takes you there. "Others" covers every branch not named in the cell; "BMO below approves" is set per cell; a CIG always follows Common except for the cells you change; new "No such step" box.</span></li>
+            <li><span class="tag doc" data-i18n="tagDoc">Layout</span><span data-i18n="l15i">The print page warns when box text would print smaller than 5 pt or the chart is cut off, and says what to change.</span></li>
             <li><span class="tag flow" data-i18n="tagFlow">Flow</span><span data-i18n="l15e">Approvers never change silently: deleting a box tells you which groups lost their BMO and who moves up on the vertical tree; pasting the FC list again updates by code instead of duplicating; changing a scope in a rule cell no longer removes the approver of another branch; the result says whether it follows Flow or Vertical-line rules.</span></li>
             <li><span class="tag doc" data-i18n="tagDoc">Layout</span><span data-i18n="l15f">Printed page and PDF: text fits and stays centred in its box; connectors never cross a box; long titles and notes wrap; logos look exactly like the original; printed labels keep the language of the document.</span></li>
             <li><span class="tag all" data-i18n="tagAll">All</span><span data-i18n="l15g">No lost work: opening another file over unsaved changes asks first, and Ctrl+Z still brings the work back; Chrome / Edge let you choose where to save and only say "saved" once the file is written; Ctrl+Z keeps your place; Ctrl+P prints every tab.</span></li>
@@ -267,6 +269,7 @@
           <span class="lblScen" data-i18n="scenLbl">Đang định nghĩa cho:</span>
           <span id="cigToggle" class="grp seg"></span>
           <span id="scenNote" class="hint"></span>
+          <button id="bFollowAll" data-i18n="btnFollowAll" data-i18n-title="tipFollowAll" title="Bỏ mọi ô riêng của CIG này ở chế độ đang chọn" hidden>Theo Chung hết</button>
         </div>
       </div>
       <div class="scrollTbl" id="ruleScroll">
@@ -280,12 +283,7 @@
         </table>
       </div>
       <!-- Nội dung tĩnh chỉ là fallback trước khi JS chạy; applyStatic() ghi đè bằng STR[LANG].rulesHint -->
-      <div class="hint" style="margin-top:8px" data-i18n-html="rulesHint">
-        Ô <b>🔒 CBQLNS</b> là cố định. Bấm nhãn phạm vi trên box đã thả để sang phạm vi còn trống kế tiếp:
-        <b>Tất cả → Vận hành → Kinh doanh → Hỗ trợ → IT → Kế toán → Còn lại</b> — một ô chứa 1 box "Tất cả",
-        hoặc nhiều box mỗi nhánh một cái. Nhánh đánh dấu bằng dropdown trong panel Chi tiết box.
-        Tick <b>"CBQLNS cấp dưới tự PD"</b> trên box vai trò lấy từ sơ đồ để CBQLNS nằm dưới box đó tự ký thay.
-      </div>
+      <div class="hint" style="margin-top:8px" data-i18n-html="rulesHint">Ô <b>🔒 CBQLNS</b> là cố định. Bấm nhãn phạm vi trên box đã thả để sang phạm vi còn trống kế tiếp: <b>Tất cả → Vận hành → Kinh doanh → Hỗ trợ → IT → Kế toán → Còn lại</b> — một ô chứa 1 box "Tất cả", hoặc nhiều box mỗi nhánh một cái; <b>"Còn lại"</b> nhận mọi nhánh chưa có tên trong ô. Nhánh đánh dấu bằng dropdown trong panel Chi tiết box. Bước không cần thì thả box <b>"Không có bước này"</b>. Tick <b>"Cấp dưới tự PD"</b> trên box lấy từ sơ đồ để CBQLNS nằm dưới box đó tự ký, riêng cho từng ô.</div>
     </div>
     <!-- Cột phải cuộn riêng, không dính với ma trận bên trái -->
     <div id="rulesSide">
@@ -298,7 +296,7 @@
             <colgroup><col style="width:33%"><col style="width:51%"><col style="width:16%"></colgroup>
             <tbody id="cigTbody"></tbody>
           </table>
-          <div class="hint" style="margin-top:6px" data-i18n="cigHint">Commitment Item Group — loại chi phí. Mỗi CIG có thể có bộ luật riêng (toggle phía trên ma trận).</div>
+          <div class="hint" style="margin-top:6px" data-i18n="cigHint">Commitment Item Group — loại chi phí. Mọi CIG theo luật Chung. Chọn một CIG phía trên ma trận rồi sửa ô nào thì chỉ ô đó tách riêng cho CIG ấy.</div>
         </div>
       </section>
       <section id="paletteSec" class="flowCard">
@@ -391,18 +389,17 @@
   <section class="flowCard" id="resSec">
     <div class="cardH"><span data-i18n="resH">Bảng luồng duyệt</span>
       <span id="resMode" class="modeTag"></span><span id="resFltInfo" class="printOnly"></span>
+      <button id="bCheck" class="chk" aria-expanded="false" aria-controls="checkBox">Kiểm tra luật</button>
       <input id="resFilter" data-own-undo data-i18n-ph="resFilterPh" placeholder="Tìm nhanh nhóm / Fund Center…" autocomplete="off">
       <button id="bFlowView">Đang xem: theo nhóm</button>
       <button id="bCopyFlow" data-i18n="btnCopyFlow">Copy bảng luồng</button>
       <button id="tglRes" class="tgl">▴</button>
     </div>
     <div id="resBody">
+      <div id="checkBox" hidden></div>
       <div id="flowResult"></div>
       <!-- Nội dung tĩnh chỉ là fallback trước khi JS chạy; applyStatic() ghi đè bằng STR[LANG].resHint -->
-      <div class="hint" style="margin-top:8px" data-i18n-html="resHint">
-        Luật của từng luồng định nghĩa bằng kéo-thả ở tab <b>Định nghĩa luồng</b>.
-        Nhánh của mỗi nhóm (Vận hành / Kinh doanh / Hỗ trợ / IT / Kế toán / Còn lại) suy ra từ vị trí CBQLNS trên Sơ đồ tổ chức.
-      </div>
+      <div class="hint" style="margin-top:8px" data-i18n-html="resHint">Rê chuột vào một ô để xem vì sao ra người duyệt đó. "—" là luồng không có bước này; chữ đỏ là còn thiếu người duyệt. Luật định nghĩa bằng kéo-thả ở tab <b>Định nghĩa luồng</b>; nhánh của mỗi nhóm suy ra từ vị trí CBQLNS trên Sơ đồ tổ chức.</div>
     </div>
   </section>
 </div>
@@ -422,6 +419,7 @@
       <button id="bPdf" data-i18n="btnPdf">⬇ Tải PDF</button>
     </div>
     <div class="grp"><button id="bTglDPanel" class="ghost">Ẩn panel</button></div>
+    <button id="docWarn" class="chk warn" hidden></button><!-- đứng cuối thanh: hiện / ẩn không xô nút nào -->
   </div>
   <main id="dmain">
     <div id="docWrap"><div id="docPage"></div></div>
@@ -448,6 +446,7 @@
 <script src="js/06-export.js"></script>
 <script src="js/07-vline.js"></script>
 <script src="js/08-flow.js"></script>
+<script src="js/08a-approval.js"></script>
 <script src="js/09-rules.js"></script>
 <script src="js/10-zoom.js"></script>
 <script src="js/11-doc.js"></script>

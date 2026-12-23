@@ -212,6 +212,15 @@ $('bFlowView').onclick = function(){
   renderFlowResult(true);
 };
 $('bCopyFlow').onclick = copyFlowTable;
+$('bCheck').onclick = function(){                  // card đang thu gọn thì mở ra luôn, không để bấm mà không thấy gì
+  var folded = $('resSec').classList.contains('collapsed');
+  if (folded) $('tglRes').click();
+  checkOpen = folded || !checkOpen;
+  renderCheck(approvalState());
+  if (checkOpen) $('checkBox').scrollIntoView({ block:'nearest' });        // đã thấy trọn danh sách thì không cuộn gì
+};
+$('flowResult').onmouseover = explainCell;
+$('bFollowAll').onclick = followCommonAll;
 
 var tblCollapsed = true;                       // Bảng phân cấp mặc định thu gọn
 function applyTblCollapsed(){
@@ -309,6 +318,7 @@ function setPrintPage(){
 window.addEventListener('beforeprint', setPrintPage);
 $('bPrint').onclick = docPrint;
 $('bPdf').onclick   = docPdf;
+$('docWarn').onclick = function(){ msg(this.title); };
 $('bTglDPanel').onclick = function(){ dpanelHidden = !dpanelHidden; $('dpanel').style.display = dpanelHidden ? 'none' : ''; refreshStateLabels(); };
 wireCollapse('tglDBox',  'dBoxBody',  'dBoxSec');
 wireCollapse('tglDPage', 'dPageBody', 'dPageSec');

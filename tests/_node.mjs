@@ -9,14 +9,14 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'js');
-const FILES = ['01-consts', '02-i18n', '03-state', '04-model', '05-org-render', '06-export', '07-vline', '08-flow', '09-rules', '10-zoom', '11-doc'];
+const FILES = ['01-consts', '02-i18n', '03-state', '04-model', '05-org-render', '06-export', '07-vline', '08-flow', '08a-approval', '09-rules', '10-zoom', '11-doc'];
 // Lớp vẽ / vá DOM. Thêm hàm mới vào đây khi tạo; tên không tồn tại trong app sẽ làm harness ném lỗi (danh sách luôn khớp code).
 const RENDER_LAYER = ['renderAll', 'renderTab', 'refreshView', 'renderCanvas', 'renderPanel', 'renderTable', 'renderMinimap', 'syncMiniView',
   'applySelDom', 'scrollNodeIntoView', 'applyZoomView', 'fitZoom', 'renderVline', 'renderVPanel', 'patchVNodeText', 'fillVImportPick',
   'renderFlow', 'renderGroups', 'renderFcs', 'updateGroupCounts', 'applyGrpFilter', 'applyFcFilter', 'renderFlowResult',
-  'patchGroupOptionLabels', 'fillGroupSelect', 'refreshFlowResultSoon', 'renderRules', 'renderRolePalette', 'renderModeToggle',
+  'patchGroupOptionLabels', 'fillGroupSelect', 'refreshFlowResultSoon', 'renderRules', 'renderMatrix', 'renderCheck', 'renderRolePalette', 'renderModeToggle',
   'renderCigToggle', 'renderCigs', 'patchRoleChips', 'fillRolePick', 'renderDoc', 'renderDocAll', 'renderDPanel', 'renderDPage',
-  'renderDNotes', 'applyDZoom'];
+  'renderDNotes', 'renderDocNote', 'applyDZoom'];
 
 export function loadApp(opts){
   opts = opts || {};

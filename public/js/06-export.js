@@ -83,10 +83,10 @@ function saveJSON(){
 // Đọc một document (file JSON hoặc snapshot Undo) vào state. Kiểm tra: cấu trúc, ID hợp lệ và DUY NHẤT theo từng loại
 // (trùng -> ném lỗi, file bị từ chối vì không biết tham chiếu trỏ vào bản nào), cấp con >= cấp cha; ID thiếu/sai định dạng
 // thì cấp mới. Tham chiếu hỏng (CBQLNS, nhóm của FC, box vai trò, ô luật, grid theo CIG, node ngành dọc import) bị bỏ và
-// đếm vào kết quả trả về { dropped:[...] } để loadJSON báo cho người dùng thay vì im lặng.
+// đếm vào kết quả trả về { dropped:[...], old } để loadJSON báo cho người dùng thay vì im lặng. old = file trước v12, luật đã được nâng cấp.
 function applyState(d){
   if (!d || typeof d !== 'object' || !Array.isArray(d.roots)) throw new Error(t('errBadRoot'));
-  var dropped = [];
+  var dropped = [], old = !(typeof d.v === 'number' && d.v >= 12);
   function idIn(o, prefix, seen){                // ID hợp lệ + chưa gặp -> dùng; sai định dạng -> null (cấp mới); trùng -> lỗi
     if (!(typeof o.id === 'string' && new RegExp('^' + prefix + '\\d{1,15}$').test(o.id))) return null;   // ≤ 15 chữ số: bộ đếm kế tiếp vẫn là số nguyên chính xác
     if (seen.has(o.id)) throw new Error(tf('errDupId', { id:o.id }));
@@ -160,12 +160,12 @@ function applyState(d){
   var maxF = maxOf(seenF);
   tF.forEach(function(f){ if (!f.id) f.id = 'f' + (++maxF); });
   // Box vai trò + ma trận luật; file bản cũ (chưa có roleBoxes) -> dựng bộ mặc định, giữ tên từ finance cũ
-  var tRB = [], seenR = new Set();
+  var tRB = [], seenR = new Set(), oldSelf = new Set();      // oldSelf: box có tick "tự PD" kiểu cũ (áp cho mọi ô có box đó)
   (Array.isArray(d.roleBoxes) ? d.roleBoxes : []).forEach(function(rb){
     if (!rb || typeof rb !== 'object') return;
     var id = idIn(rb, 'r', seenR);
     if (rb.kind === 'node'){
-      if (typeof rb.nodeId === 'string' && tN.has(rb.nodeId)) tRB.push({ id:id, kind:'node', nodeId:rb.nodeId, pdBelow: !!rb.pdBelow });
+      if (typeof rb.nodeId === 'string' && tN.has(rb.nodeId)){ tRB.push({ id:id, kind:'node', nodeId:rb.nodeId }); if (old && rb.pdBelow) oldSelf.add(id); }
       else dropped.push('role ' + (rb.id || '?') + ' node ' + rb.nodeId);
     } else {
       tRB.push({ id:id, kind:'free', title:String(rb.title||''), person:String(rb.person||'') });
@@ -173,8 +173,9 @@ function applyState(d){
   });
   var maxR = maxOf(seenR);
   tRB.forEach(function(r){ if (!r.id) r.id = 'r' + (++maxR); });
-  // Luật: bản mới là ruleGrids theo scenario; bản cũ chỉ có ruleGrid -> thành scenario Chung ('')
-  function cleanGrid(src, label){
+  // Luật: ruleGrids theo scenario; bản rất cũ chỉ có ruleGrid -> thành scenario Chung ('')
+  var roleKind = new Map(tRB.map(function(r){ return [r.id, r.kind]; })), cigIds = new Set(tCig.map(function(c){ return c.id; }));
+  function cleanGrid(src, label, keepBlank){                 // keepBlank: ô riêng rỗng của CIG là một trạng thái có nghĩa, giữ lại
     var out = {};
     if (!src || typeof src !== 'object') return out;
     FLOWS.forEach(function(fl){
@@ -184,14 +185,15 @@ function applyState(d){
         if (FIXED_CBQLNS[fl] === c) return;
         var a = row[c];
         if (!a || typeof a !== 'object') return;
-        var o = {};
+        var o = { self:{} };
         SCOPES.forEach(function(s){
           if (typeof a[s] !== 'string') return;
-          if (a[s] === VLINE || tRB.some(function(r){ return r.id === a[s]; })) o[s] = a[s];
+          if (a[s] === VLINE || a[s] === NONE || roleKind.has(a[s])) o[s] = a[s];
           else dropped.push('rule ' + label + ' ' + fl + '/' + c + ' role ' + a[s]);
+          o.self[s] = roleKind.get(a[s]) === 'node' && (old ? oldSelf.has(a[s]) : !!a.self && a.self[s] === true);
         });
-        if (o.ALL) BRANCHES.concat('REST').forEach(function(s){ delete o[s]; });  // "Tất cả" đứng một mình
-        if (SCOPES.some(function(s){ return o[s]; })) (out[fl] = out[fl] || {})[c] = o;
+        o = tidyCell(o);
+        if (keepBlank || cellScopes(o).length) (out[fl] = out[fl] || {})[c] = o;
       });
     });
     return out;
@@ -200,12 +202,17 @@ function applyState(d){
     var out = { '': {} };
     if (src && typeof src === 'object'){
       Object.keys(src).forEach(function(k){
-        if (k !== '' && !tCig.some(function(c){ return c.id === k; })){ dropped.push('grid ' + label + ' cig ' + k); return; }  // grid mồ côi -> bỏ
-        out[k] = cleanGrid(src[k], label + (k ? '/' + k : ''));
+        if (k !== '' && !cigIds.has(k)){ dropped.push('grid ' + label + ' cig ' + k); return; }  // grid mồ côi -> bỏ
+        out[k] = cleanGrid(src[k], label + (k ? '/' + k : ''), !!k && !old);
       });
     } else if (legacy && typeof legacy === 'object'){
       out[''] = cleanGrid(legacy, label);
     }
+    Object.keys(out).forEach(function(k){
+      if (!k) return;
+      if (old) out[k] = diffGrid(out[k], out['']);
+      if (!Object.keys(out[k]).length) delete out[k];        // không có ô riêng nào = theo Chung hoàn toàn
+    });
     return out;
   }
   var tGrids  = cleanFamily(d.ruleGrids, d.ruleGrid, 'flow');
@@ -251,21 +258,34 @@ function applyState(d){
   curCig = '';
   doc = cleanDoc(d.doc);
   sel = null;
-  return { dropped: dropped };
+  return { dropped: dropped, old: old };
+}
+// Trước v12 mỗi CIG giữ một bản chép cả bảng Chung. Chỉ giữ lại ô khác Chung. Ô có ở Chung mà CIG không có nghĩa là CIG đó đã bỏ bước ấy:
+// ghi rõ "Không có bước này", nên bảng duyệt tính ra không đổi.
+function diffGrid(grid, common){
+  var out = {};
+  FLOWS.forEach(function(fl){ COLS.forEach(function(c){
+    var a = gridCell(grid, fl, c), b = gridCell(common, fl, c), o = a ? (sameCell(a, b) ? null : a) : b ? { ALL:NONE } : null;
+    if (o) (out[fl] = out[fl] || {})[c] = o;
+  }); });
+  return out;
 }
 function loadJSON(file){
   file.text().then(function(txt){
     var d;
     try { d = JSON.parse(txt); }
     catch(e){ msg(t('msgBadJson')); return; }
-    var st, old = dirty ? { snap:JSON.stringify(serializeAll()), file:docFile } : null;
+    var st, old = dirty ? { snap:JSON.stringify(serializeAll()), file:docFile, oldRules:oldRules } : null;
     try { st = applyState(d); }
     catch(e){ msg(tf('msgBadStructWhy', { why: e.message })); return; }
     undoStack.length = 0; lastSnapKey = null; dirty = false;
     openedOver = old; if (old) undoStack.push(old.snap);      // tài liệu cũ chưa lưu: giữ làm bước Undo cuối cùng
     docFile = { name:file.name || 'orgchart.json', handle:null };
+    oldRules = st.old;
     renderAll();
     var note = st.dropped.length ? ' · ' + tf('msgDroppedRefs', { n: st.dropped.length }) : '';   // tham chiếu hỏng bị bỏ: nói ra, không im lặng
+    var gains = st.old ? restGains(approvalState()).length : 0;
+    if (gains) note += ' · ' + tf('msgRestGain', { n: gains });                                    // nghĩa mới của "Còn lại" làm có thêm người duyệt
     if (typeof d.v === 'number' && d.v > SCHEMA_V) msg(tf('msgNewerFile', { v: d.v, s: SCHEMA_V }) + note);
     else msg(t('msgOpened') + note);
   }).catch(function(){ msg(t('msgReadFail')); });

@@ -1,63 +1,94 @@
 "use strict";
 /* [8e] Tab Định nghĩa luồng: palette, ma trận, CIG, mode Luồng/Ngành dọc — Org Builder. Các file js/ dùng chung state global, nạp theo thứ tự trong index.html. */
 /* ---------- [8e] TAB ĐỊNH NGHĨA LUỒNG — palette box vai trò + kéo-thả vào ma trận ---------- */
-function usageCount(rid){                     // đếm trên mọi scenario, cả 2 chế độ Luồng/Ngành dọc
-  var c = 0;
+function usageCount(rid){                     // số chỗ box đang được dùng: mọi ô của Chung và mọi ô riêng của CIG, cả 2 chế độ Luồng/Ngành dọc
+  var n = 0;
+  eachCell(function(cell){ n += cellScopes(cell).filter(function(s){ return cell[s] === rid; }).length; });
+  return n;
+}
+function eachCell(fn){                        // fn(ô, grid theo scenario, khoá scenario, luồng, cột) cho cả hai bộ luật; fn được phép xoá ô
   [ruleGrids, vlineGrids].forEach(function(fam){
-  Object.keys(fam).forEach(function(k){
-    var grid = fam[k];
-    FLOWS.forEach(function(fl){
-      var row = grid[fl] || {};
-      COLS.forEach(function(col){
-        var a = row[col] || {};
-        SCOPES.forEach(function(s){ if (a[s] === rid) c++; });
-      });
-    });
+    Object.keys(fam).forEach(function(k){ Object.keys(fam[k]).forEach(function(fl){ Object.keys(fam[k][fl]).forEach(function(c){ fn(fam[k][fl][c], fam, k, fl, c); }); }); });
   });
-  });
-  return c;
+}
+function dropCell(fam, key, flow, col){       // bỏ ô, dọn luôn hàng / grid rỗng để dữ liệu luôn ở dạng chuẩn
+  var g = fam[key];
+  if (!gridCell(g, flow, col)) return;
+  delete g[flow][col];
+  if (!Object.keys(g[flow]).length) delete g[flow];
+  if (key && !Object.keys(g).length) delete fam[key];
+}
+// Sửa ô đang có hiệu lực của bộ luật đang chọn (gọi trong mutate). fn nhận một BẢN SAO của ô, luôn có .self: ở một CIG thì chỉ ô này tách
+// khỏi Chung, Chung không đổi. Sửa xong mà giống hệt Chung thì bỏ ô riêng (theo lại Chung); gỡ hết người mà Chung vẫn có người thì ghi rõ
+// "Không có bước này".
+function editCell(flow, col, fn){
+  var fam = gridFamily(), base = curCig ? gridCell(fam[''], flow, col) : null, cur = ruleCell(curCig, flow, col) || {};
+  var cell = Object.assign({}, cur, { self: Object.assign({}, cur.self) });
+  fn(cell); cell = tidyCell(cell);
+  if (!cellScopes(cell).length) cell = base ? { ALL:NONE } : null;
+  if (!cell || (curCig && sameCell(cell, base))){ dropCell(fam, curCig, flow, col); return; }
+  var g = fam[curCig] || (fam[curCig] = {});
+  (g[flow] || (g[flow] = {}))[col] = cell;
+}
+function cigCode(id){ return (cigById(id) || {}).code || t('groupUnnamed'); }
+function ownCount(cig){                       // số ô CIG đã sửa riêng ở chế độ đang chọn
+  var g = gridFamily()[cig];
+  return cig && g ? Object.keys(g).reduce(function(n, fl){ return n + Object.keys(g[fl]).length; }, 0) : 0;
 }
 function dropRole(flow, col, rid){
   if (FIXED_CBQLNS[flow] === col){ msg(t('msgCellFixed')); return; }
   if (!roleById(rid)) return;
   // Ô đang chia theo phạm vi -> điền vào phạm vi còn trống đầu tiên; đủ hết thì từ chối (không xoá người của nhánh khác).
   // Ô trống, hoặc ô có box "Tất cả" -> "Tất cả"; thay người đang có thì nói rõ đã thay ai.
-  var cur = (curGrid()[flow] || {})[col], placed = 'ALL', was = cur && cur.ALL && cur.ALL !== rid ? roleById(cur.ALL) : null;
-  if (cur && !cur.ALL){
+  var cur = ruleCell(curCig, flow, col) || {}, placed = 'ALL', was = cur.ALL && cur.ALL !== rid ? roleById(cur.ALL) : null;
+  if (!cur.ALL && cellScopes(cur).length){
     placed = BRANCHES.concat('REST').filter(function(s){ return !cur[s]; })[0];
     if (!placed){ msg(t('msgCellFull')); return; }
   }
   mutate(null, function(){
-    var g = ownGrid(), row = g[flow] || (g[flow] = {});
-    if (placed === 'ALL') row[col] = {ALL: rid}; else row[col][placed] = rid;
+    editCell(flow, col, function(c){
+      if (c[placed] !== rid) delete c.self[placed];              // người mới: tick "tự PD" của người cũ không đi theo
+      c[placed] = rid;
+    });
     animNextBox(chipKey(flow, col, placed), 'land');
   });
-  if (was) msg(tf('msgReplaced', { a: roleBoxName(was), b: roleBoxName(roleById(rid)) }) + t('undoHint'));
+  if (was) msg(tf('msgReplaced', { a: roleBoxName(was), b: roleBoxName(roleById(rid)) }) + (curCig ? tf('onlyCig', { cig: cigCode(curCig) }) : '') + t('undoHint'));
 }
 function chipKey(flow, col, scope){ return 'chip:' + flow + ':' + col + ':' + scope; }   // id cho takeAnim của chip trong ô
 // Bấm nhãn phạm vi: sang phạm vi kế tiếp CÒN TRỐNG trong ô (Tất cả -> Vận hành -> Kinh doanh -> Hỗ trợ -> IT -> Kế toán -> Còn lại -> ...).
 // "Tất cả" chỉ tới được khi ô không còn box nào khác, vì nó thay cho mọi phạm vi: đi qua nó sẽ xoá người duyệt của các nhánh kia.
 function cycleScope(flow, col, scope){
-  var cur = (curGrid()[flow] || {})[col];
+  var cur = ruleCell(curCig, flow, col);
   if (!cur || !cur[scope]) return;         // chip không tồn tại (gọi ngoài UI) -> không đụng ô
-  var i = SCOPES.indexOf(scope), alone = SCOPES.every(function(s){ return s === scope || !cur[s]; });
+  var i = SCOPES.indexOf(scope), alone = cellScopes(cur).length === 1;
   var next = SCOPES.slice(i + 1).concat(SCOPES.slice(0, i)).filter(function(s){ return s === 'ALL' ? alone : !cur[s]; })[0];
   if (!next){ msg(t('msgCellFull')); return; }
   mutate(null, function(){
-    var a = ownGrid()[flow][col], rid = a[scope];
-    delete a[scope]; a[next] = rid;
+    editCell(flow, col, function(c){
+      c[next] = c[scope]; c.self[next] = c.self[scope];
+      delete c[scope];
+    });
     animNextBox(chipKey(flow, col, next), 'flip');
   });
 }
+// Gỡ một box khỏi ô. Ở một CIG: gỡ người cuối cùng mà Chung vẫn có người = CIG này không có bước đó (ghi rõ, có thông báo).
 function removeAssign(flow, col, scope){
-  var cur = (curGrid()[flow] || {})[col];
+  var cur = ruleCell(curCig, flow, col);
   if (!cur || !cur[scope]) return;
-  mutate(null, function(){
-    var g = ownGrid(), row = g[flow], a = row[col];
-    delete a[scope];
-    if (!SCOPES.some(function(s){ return a[s]; })) delete row[col];
-    if (!Object.keys(row).length) delete g[flow];       // hàng rỗng bỏ luôn — cùng dạng chuẩn với applyState
-  });
+  if (curCig && cur.ALL === NONE) return;
+  mutate(null, function(){ editCell(flow, col, function(c){ delete c[scope]; }); });
+  var now = ownCell(curCig, flow, col);
+  if (now && now.ALL === NONE) msg(tf('msgCigNoStep', { cig: cigCode(curCig), step: colLabel(col), flow: flowLabel(flow) }) + t('undoHint'));
+}
+function setSelfPd(flow, col, scope, on){
+  mutate(null, function(){ editCell(flow, col, function(c){ c.self[scope] = on; }); });
+}
+function followCommon(flow, col){ mutate(null, function(){ dropCell(gridFamily(), curCig, flow, col); }); }   // một ô của CIG theo lại Chung
+function followCommonAll(){                   // cả CIG theo lại Chung (chỉ chế độ đang chọn)
+  var n = ownCount(curCig);
+  if (!n) return;
+  mutate(null, function(){ delete gridFamily()[curCig]; });
+  msg(tf('msgFollowAll', { cig: cigCode(curCig), n: n }) + t('undoHint'));
 }
 function addFreeRole(){
   mutate(null, function(){ roleBoxes.push({ id:'r' + (rseq++), kind:'free', title:'', person:'' }); });
@@ -70,7 +101,7 @@ function addNodeRole(){
   if (roleBoxes.some(function(r){ return r.kind === 'node' && r.nodeId === nid; })){
     msg(t('msgBoxExists')); return;
   }
-  mutate(null, function(){ roleBoxes.push({ id:'r' + (rseq++), kind:'node', nodeId:nid, pdBelow:false }); });
+  mutate(null, function(){ roleBoxes.push({ id:'r' + (rseq++), kind:'node', nodeId:nid }); });
 }
 function deleteRole(rb){
   var used = usageCount(rb.id);
@@ -80,22 +111,17 @@ function deleteRole(rb){
     scrubRole(rb.id);
   });
 }
-// Gỡ một box vai trò khỏi mọi ô luật (cả 2 chế độ, mọi scenario); trả về số ô đã gỡ
+// Gỡ một box vai trò khỏi mọi ô luật (cả 2 chế độ, mọi scenario); trả về số ô đã gỡ. Ô của Chung hết người thì bỏ ô; ô RIÊNG của một CIG
+// hết người thì để rỗng: app không tự chọn "theo Chung" hay "không có bước này" thay người dùng, bảng Kiểm tra luật sẽ nhắc.
 function scrubRole(rid){
   var n = 0;
-  [ruleGrids, vlineGrids].forEach(function(fam){
-    Object.keys(fam).forEach(function(k){
-      var grid = fam[k];
-      FLOWS.forEach(function(fl){
-        var row = grid[fl]; if (!row) return;
-        COLS.forEach(function(col){
-          var a = row[col]; if (!a) return;
-          SCOPES.forEach(function(s){ if (a[s] === rid){ delete a[s]; n++; } });
-          if (!SCOPES.some(function(s){ return a[s]; })) delete row[col];
-        });
-        if (!Object.keys(row).length) delete grid[fl];   // hàng rỗng bỏ luôn — cùng dạng chuẩn với applyState (serialize/nạp lại ra y hệt)
-      });
-    });
+  eachCell(function(cell, fam, k, fl, c){
+    var hit = cellScopes(cell).filter(function(s){ return cell[s] === rid; });
+    if (!hit.length) return;
+    n += hit.length;
+    hit.forEach(function(s){ delete cell[s]; });
+    fam[k][fl][c] = tidyCell(cell);
+    if (!k && !cellScopes(cell).length) dropCell(fam, k, fl, c);
   });
   return n;
 }
@@ -114,7 +140,7 @@ function pruneNodeRoles(){
 function patchRoleChips(rb){
   var pr = rolePair(rb);
   document.querySelectorAll('#ruleTbody .chip[data-rid="' + rb.id + '"]').forEach(function(ch){
-    ch.title = roleBoxText(rb);
+    ch.title = chipTip(rb, ch.classList.contains('inh'));
     var cn = ch.querySelector('.cn'); if (cn) cn.textContent = pr.t;
     var cp = ch.querySelector('.cp');
     if (pr.p){
@@ -123,37 +149,46 @@ function patchRoleChips(rb){
     } else if (cp) cp.remove();
   });
 }
-function chipEl(flow, col, scope, rid){
-  var rb = roleById(rid), pr = rolePair(rb);
+function chipTip(rb, inherited){ return (inherited ? t('tipInherited') + '\n' : '') + roleBoxText(rb); }
+function chipEl(flow, col, scope, cell, inherited){        // inherited: đang xem một CIG và ô này đang theo Chung -> vẽ mờ, sửa thì tách riêng
+  var rid = cell[scope], rb = roleById(rid), pr = rolePair(rb), self = !!(cell.self || {})[scope];
   var ac = takeAnim(chipKey(flow, col, scope));
-  var ch = document.createElement('div'); ch.className = 'chip' + (rid === VLINE ? ' vlineChip' : '') + (ac ? ' ' + ac : '');
+  var ch = document.createElement('div');
+  ch.className = 'chip' + (rid === VLINE ? ' vlineChip' : rid === NONE ? ' noneChip' : '') + (inherited ? ' inh' : '') + (ac ? ' ' + ac : '');
   ch.dataset.rid = rid;
   var top = document.createElement('div'); top.className = 'chipTop';
   if (ruleMode !== 'vline'){                        // mode Ngành dọc không phân phạm vi -> ẩn nhãn
     var sc = document.createElement('span');
     sc.className = 'sc sc-' + scope;
     sc.textContent = segLabel(scope);
-    sc.title = t('tipCycleScope');
+    sc.title = (scope === 'REST' ? t('tipRest') + '\n' : '') + t('tipCycleScope');
     sc.onclick = function(){ cycleScope(flow, col, scope); };
     top.appendChild(sc);
   }
-  var rm = document.createElement('button'); rm.className = 'rm'; rm.textContent = '✕';
-  rm.title = t('tipRemoveFromCell'); rm.onclick = function(){ removeAssign(flow, col, scope); };
-  top.appendChild(rm);
+  if (!(curCig && cell.ALL === NONE)){              // ở một CIG, cả ô là "Không có bước này": không có người để gỡ, muốn đổi thì bấm ↺ hoặc thả box khác
+    var rm = document.createElement('button'); rm.className = 'rm'; rm.textContent = '✕';
+    rm.title = t('tipRemoveFromCell'); rm.onclick = function(){ removeAssign(flow, col, scope); };
+    top.appendChild(rm);
+  }
   var cn = document.createElement('div'); cn.className = 'cn'; cn.textContent = pr.t;
-  ch.title = roleBoxText(rb);
+  ch.title = chipTip(rb, inherited);
   ch.appendChild(top); ch.appendChild(cn);
   if (pr.p){ var cp = document.createElement('div'); cp.className = 'cp'; cp.textContent = pr.p; ch.appendChild(cp); }
+  // Tick "Cấp dưới tự PD" (CBQLNS nằm dưới box này tự ký) chỉ có nghĩa khi box lấy từ sơ đồ và bên dưới nó có box ★; đang bật thì luôn hiện để còn tắt được
+  if (rb && rb.kind === 'node' && (self || hasStarBelow(rb.nodeId))){
+    var lb = document.createElement('label'); lb.className = 'pdCk' + (self ? ' on' : ''); lb.title = t('tipPdBelow');
+    var ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = self;
+    ck.onchange = function(){ setSelfPd(flow, col, scope, ck.checked); };
+    lb.appendChild(ck); lb.appendChild(document.createTextNode(t('ckPdBelow')));
+    ch.appendChild(lb);
+  }
   return ch;
 }
 /* --- CIG: danh sách nhóm chi phí + toggle scenario của ma trận --- */
 function cigById(id){ return cigs.find(function(c){ return c.id === id; }) || null; }
-function setCurCig(id){
-  if (id && !cigById(id)) id = '';
-  curCig = id;                                    // view-state, không vào snapshot
-  var fam = gridFamily();
-  if (id && !fam[id]) mutate(null, ownGrid);      // mở CIG chưa có luật riêng -> chép từ "Chung" (chủ ý người dùng, có snapshot)
-  else renderRules();
+function setCurCig(id){                             // chỉ đổi chỗ đang xem (view-state): mở một CIG không tạo gì trong tài liệu
+  curCig = id && cigById(id) ? id : '';
+  renderRules();
 }
 function setRuleMode(m){
   if (m === ruleMode) return;
@@ -178,23 +213,26 @@ function renderCigToggle(rebuild){
     ids.forEach(function(id){
       var b = document.createElement('button');
       b.className = 'tabbtn'; b.dataset.cig = id;
-      b.textContent = id ? ((cigById(id)||{}).code || t('groupUnnamed')) : t('scenCommon');
+      b.textContent = scenLabel(id);
       b.onclick = function(){ setCurCig(id); };
       host.appendChild(b);
     });
   } else {
     [].forEach.call(host.children, function(b){                 // chỉ vá nhãn, giữ nguyên phần tử
       var id = b.dataset.cig;
-      b.textContent = id ? ((cigById(id)||{}).code || t('groupUnnamed')) : t('scenCommon');
+      b.textContent = scenLabel(id);
     });
   }
   [].forEach.call(host.children, function(b){
     b.classList.toggle('active', b.dataset.cig === curCig);
   });
-  var note = $('scenNote');
-  if (note) note.textContent = curCig
-    ? (gridFamily()[curCig] ? tf('scenOwn', { code: (cigById(curCig)||{}).code || '' }) : '')
-    : t('scenCommonNote');
+  var n = ownCount(curCig);
+  $('scenNote').textContent = !curCig ? t('scenCommonNote') : tf(n ? 'scenOwn' : 'scenFollow', { code: cigCode(curCig), n: n });
+  $('bFollowAll').hidden = !n;
+}
+function scenLabel(id){                             // "Chung" / "CI-SM · 2" (2 ô riêng)
+  var n = ownCount(id);
+  return id ? cigCode(id) + (n ? ' · ' + n : '') : t('scenCommon');
 }
 function renderCigs(){
   var tb = $('cigTbody'); if (!tb) return;
@@ -203,7 +241,7 @@ function renderCigs(){
     var tr = document.createElement('tr');
     var td1 = document.createElement('td');
     var code = document.createElement('input'); code.value = c.code; code.placeholder = t('phCigCode');
-    code.oninput = function(){ mutate('cig:'+c.id+':code', function(){ c.code = code.value; }, function(){ renderCigToggle(); refreshFlowResultSoon(); }); };
+    code.oninput = function(){ mutate('cig:'+c.id+':code', function(){ c.code = code.value; }, function(){ renderCigToggle(); renderMatrix(); }); };
     td1.appendChild(code);
     var td2 = document.createElement('td');
     var name = document.createElement('input'); name.value = c.name; name.placeholder = t('phCigName');
@@ -231,9 +269,21 @@ function addCig(){
   if (last) last.focus();
 }
 
-function renderRules(){
-  renderModeToggle(); renderCigToggle(); renderCigs();
-  var tb = $('ruleTbody'); tb.innerHTML = '';
+function renderRules(){ renderModeToggle(); renderCigToggle(); renderCigs(); renderMatrix(); renderRolePalette(); fillRolePick(); }
+// Nhảy tới một ô luật từ bảng Kiểm tra luật: mở đúng bộ luật (Chung / CIG), cuộn tới ô và nháy viền
+function gotoCell(cig, flow, col){
+  curCig = cigById(cig) ? cig : ''; staleTabs.rules = true; showTab('rules');
+  var td = document.querySelector('#ruleTbody td[data-cell="' + flow + '|' + col + '"]');
+  if (td){ td.scrollIntoView({ block:'nearest', inline:'nearest' }); markHit(td); }
+}
+// Ma trận của Chung hoặc của CIG đang chọn. Ở một CIG: ô đang theo Chung vẽ mờ, ô riêng có nền và nút theo lại Chung.
+// Ở Chung: ô nào đã có CIG tách riêng thì ghi tên CIG đó, vì sửa ở đây không đổi được ô ấy.
+function renderMatrix(){
+  var tb = $('ruleTbody'), miss = missingByCell(approvalState(), curCig); tb.innerHTML = '';
+  function note(td, cls, txt, tip){
+    var d = document.createElement('div'); d.className = cls; d.textContent = txt; if (tip) d.title = tip;
+    td.appendChild(d); return d;
+  }
   FLOWS.forEach(function(flow){
     var tr = document.createElement('tr');
     var td0 = document.createElement('td'); td0.className = 'flowName';
@@ -249,14 +299,21 @@ function renderRules(){
         lk.title = t('tipLockedChip');
         td.appendChild(lk);
       } else {
-        var a = (curGrid()[flow] || {})[col] || {};
-        var any = false;
-        SCOPES.forEach(function(s){
-          if (a[s]){ td.appendChild(chipEl(flow, col, s, a[s])); any = true; }
-        });
-        if (!any){
-          var h = document.createElement('div'); h.className = 'slotHint'; h.textContent = t('slotHint');
-          td.appendChild(h);
+        var cell = ruleCell(curCig, flow, col), own = !!ownCell(curCig, flow, col), scopes = cellScopes(cell);
+        td.dataset.cell = flow + '|' + col;
+        if (own){
+          td.classList.add('own');
+          var bar = note(td, 'ownBar', tf('ownCell', { cig: cigCode(curCig) }));
+          var back = document.createElement('button'); back.className = 'rm'; back.textContent = '↺'; back.title = t('tipFollow');
+          back.onclick = function(){ followCommon(flow, col); };
+          bar.appendChild(back);
+        }
+        scopes.forEach(function(s){ td.appendChild(chipEl(flow, col, s, cell, !!curCig && !own)); });
+        if (!scopes.length) note(td, 'slotHint', t('slotHint'));
+        if (miss[flow + '|' + col]) note(td, 'cellMiss', tf('cellMiss', { list: miss[flow + '|' + col].map(segLabel).join(', ') }), t('tipCellMiss'));
+        if (!curCig){
+          var by = cigs.filter(function(c){ return ownCell(c.id, flow, col); }).map(function(c){ return cigCode(c.id); });
+          if (by.length) note(td, 'cellOwned', tf('cellOwned', { list: by.join(', ') }), t('tipCellOwned'));
         }
         td.ondragover  = function(e){ e.preventDefault(); td.classList.add('over'); };
         td.ondragleave = function(){ td.classList.remove('over'); };
@@ -269,29 +326,28 @@ function renderRules(){
     });
     tb.appendChild(tr);
   });
-  renderRolePalette();
-  fillRolePick();
+}
+function cardTop(rid, name, tag){                    // hàng đầu của một thẻ trong palette: tay nắm kéo + tên + nhãn (loại · số ô đang dùng)
+  var top = document.createElement('div'), used = usageCount(rid);
+  top.className = 'topRow'; top.draggable = true;
+  top.ondragstart = function(e){ e.dataTransfer.setData('text/plain', rid); top.classList.add('dragging'); document.body.classList.add('rdrag'); };
+  top.ondragend = function(){ top.classList.remove('dragging'); document.body.classList.remove('rdrag'); };
+  [['drag', '⠿'], ['ttl', name], ['kindTag', tag + (used ? ' · ' + tf('usedCells', { n: used }) : '')]].forEach(function(x){
+    var sp = document.createElement('span'); sp.className = x[0]; sp.textContent = x[1]; top.appendChild(sp);
+  });
+  return top;
+}
+function fixedCard(rid, cls, name, hint){           // box cố định: không xoá được
+  var card = document.createElement('div'); card.className = 'roleCard ' + cls;
+  card.appendChild(cardTop(rid, name, t('tagFixed')));
+  var h = document.createElement('div'); h.className = 'hint'; h.style.marginTop = '4px'; h.textContent = hint;
+  card.appendChild(h);
+  return card;
 }
 function renderRolePalette(){
   var host = $('roleList'); host.innerHTML = '';
-  if (ruleMode === 'vline'){
-    // Box cố định "Ngành dọc của CBQLNS" — không xóa được, kéo thả như box thường
-    var vc = document.createElement('div'); vc.className = 'roleCard vlineCard';
-    var vtop = document.createElement('div'); vtop.className = 'topRow'; vtop.draggable = true;
-    vtop.ondragstart = function(e){ e.dataTransfer.setData('text/plain', VLINE); vtop.classList.add('dragging'); document.body.classList.add('rdrag'); };
-    vtop.ondragend = function(){ vtop.classList.remove('dragging'); document.body.classList.remove('rdrag'); };
-    var vdh = document.createElement('span'); vdh.className = 'drag'; vdh.textContent = '⠿';
-    var vttl = document.createElement('span'); vttl.className = 'ttl'; vttl.textContent = t('vlineBoxName');
-    var vtag = document.createElement('span'); vtag.className = 'kindTag';
-    var vused = usageCount(VLINE);
-    vtag.textContent = t('tagFixed') + (vused ? ' · ' + tf('usedCells', { n: vused }) : '');
-    vtop.appendChild(vdh); vtop.appendChild(vttl); vtop.appendChild(vtag);
-    vc.appendChild(vtop);
-    var vhint = document.createElement('div'); vhint.className = 'hint'; vhint.style.marginTop = '4px';
-    vhint.textContent = t('vlineBoxHint');
-    vc.appendChild(vhint);
-    host.appendChild(vc);
-  }
+  if (ruleMode === 'vline') host.appendChild(fixedCard(VLINE, 'vlineCard', t('vlineBoxName'), t('vlineBoxHint')));
+  host.appendChild(fixedCard(NONE, 'noneCard', t('noneBoxName'), t('noneBoxHint')));
   if (!roleBoxes.length){
     var h0 = document.createElement('div'); h0.className = 'hint';
     h0.textContent = t('paletteEmpty');
@@ -300,23 +356,7 @@ function renderRolePalette(){
   }
   roleBoxes.forEach(function(rb){
     var card = document.createElement('div'); card.className = 'roleCard';
-    var top = document.createElement('div'); top.className = 'topRow'; top.draggable = true;
-    top.ondragstart = function(e){
-      e.dataTransfer.setData('text/plain', rb.id);
-      document.body.classList.add('rdrag');
-      top.classList.add('dragging');
-    };
-    top.ondragend = function(){ top.classList.remove('dragging'); document.body.classList.remove('rdrag'); };
-    var dh = document.createElement('span'); dh.className = 'drag'; dh.textContent = '⠿';
-    top.appendChild(dh);
-    var ttl = document.createElement('span'); ttl.className = 'ttl';
-    ttl.textContent = roleBoxName(rb);
-    top.appendChild(ttl);
-    var tag = document.createElement('span'); tag.className = 'kindTag';
-    var used = usageCount(rb.id);
-    tag.textContent = (rb.kind === 'node' ? t('tagFromChart') : t('tagCustom'))
-                    + (used ? ' · ' + tf('usedCells', { n: used }) : '');
-    top.appendChild(tag);
+    var top = cardTop(rb.id, roleBoxName(rb), rb.kind === 'node' ? t('tagFromChart') : t('tagCustom')), ttl = top.querySelector('.ttl');
     var del = document.createElement('button'); del.className = 'rm'; del.textContent = '✕';
     del.title = t('tipDelRole'); del.onclick = function(){ deleteRole(rb); };
     top.appendChild(del);
@@ -336,17 +376,6 @@ function renderRolePalette(){
         tx.style.fontStyle = 'italic';
         tx.textContent = pr.p;
         card.appendChild(tx);
-      }
-      // Trigger "CBQLNS cấp dưới tự PD" — chỉ áp dụng được khi dưới box thật sự CÓ box ★,
-      // nên chỉ hiện với box lấy từ sơ đồ và có CBQLNS trong cây con.
-      if (hasStarBelow(rb.nodeId)){
-        var ckw = document.createElement('label'); ckw.className = 'pdCk';
-        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!rb.pdBelow;
-        cb.onchange = function(){ mutate(null, function(){ rb.pdBelow = cb.checked; }); };
-        ckw.appendChild(cb);
-        ckw.appendChild(document.createTextNode(t('ckPdBelow')));
-        ckw.title = t('tipPdBelow');
-        card.appendChild(ckw);
       }
     }
     host.appendChild(card);

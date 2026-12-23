@@ -10,6 +10,8 @@ function fuzz(seed, steps){
   const A = loadApp(); const rnd = rng(seed);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   const word = () => pick(['ALPHA', 'BETA', 'GAMMA', 'ĐỘI 1', 'PHÒNG KẾ TOÁN', 'X Y Z', '=cmd', 'constructor', 'Tên "kép"', '']);
+  // một chip đang thấy trên ma trận của bộ luật đang chọn (kể cả chip CIG đang theo Chung): [luồng, cột, phạm vi]
+  const chip = (ok) => { const all = []; A.FLOWS.forEach(f => A.COLS.forEach(c => { const cell = A.ruleCell(A.curCig, f, c); A.cellScopes(cell).forEach(s => { if (!ok || ok(cell[s])) all.push([f, c, s]); }); })); return all.length ? pick(all) : null; };
   const ops = [
     () => A.addRoot(),
     () => { const ids = [...A.nodes.keys()]; if (ids.length) A.addChild(pick(ids)); },
@@ -34,8 +36,10 @@ function fuzz(seed, steps){
     () => A.addFreeRole(),
     () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; A.$ = (id) => id === 'rolePick' ? { value: pick(ids) } : A.stubEl(); A.addNodeRole(); A.$ = A.stubEl; },
     () => { if (A.roleBoxes.length) A.deleteRole(pick(A.roleBoxes)); },
-    () => { if (A.roleBoxes.length) A.dropRole(pick(A.FLOWS), pick(A.COLS), pick(A.roleBoxes.concat([{ id: A.VLINE }])).id); },
-    () => { const cells = []; A.FLOWS.forEach(f => A.COLS.forEach(c => { const a = (A.curGrid()[f] || {})[c]; if (a) A.SCOPES.forEach(s => { if (a[s]) cells.push([f, c, s]); }); })); if (cells.length){ const x = pick(cells); (rnd() < 0.6 && A.ruleMode === 'flow') ? A.cycleScope(...x) : A.removeAssign(...x); } },
+    () => { if (A.roleBoxes.length) A.dropRole(pick(A.FLOWS), pick(A.COLS), pick(A.roleBoxes.concat([{ id: A.VLINE }, { id: A.NONE }])).id); },
+    () => { const x = chip(); if (x) (rnd() < 0.6 && A.ruleMode === 'flow') ? A.cycleScope(...x) : A.removeAssign(...x); },
+    () => { const x = chip(c => A.roleById(c).kind === 'node'); if (x) A.setSelfPd(...x, rnd() < 0.7); },
+    () => { const own = []; A.FLOWS.forEach(f => A.COLS.forEach(c => { if (A.ownCell(A.curCig, f, c)) own.push([f, c]); })); if (own.length) (rnd() < 0.8 ? A.followCommon(...pick(own)) : A.followCommonAll()); },
     () => A.setRuleMode(pick(['flow', 'vline'])),
     () => A.setCurCig(A.cigs.length && rnd() < 0.7 ? pick(A.cigs).id : ''),
     () => A.addCig(),
@@ -73,6 +77,9 @@ function fuzz(seed, steps){
       const s1 = stable(A.serializeAll()), view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
       A.applyState(clone(A.serializeAll())); A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
       if (stable(A.serializeAll()) !== s1){ bad = 'step ' + i + ' serialize/apply not idempotent'; break; }
+      const S = A.approvalState();                                          // tra luật chỉ đọc, và mọi kết quả đều có chữ giải thích trọn vẹn
+      const texts = A.checkList(S).map(x => A.issueView(S, x).text).concat(...[...S.rows.values()].map(row => row.map(r => A.stepText(S, r) + A.whyText(S, r))));
+      if (texts.some(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)) || stable(A.serializeAll()) !== s1){ bad = 'step ' + i + ' rule check: ' + texts.find(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)); break; }
     }
   }
   const noisy = A.toasts.filter(s => /undefined|NaN|\[object/.test(s));
