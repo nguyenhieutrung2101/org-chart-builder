@@ -2,7 +2,7 @@
 // rồi thay LỚP VẼ bằng hàm rỗng theo DANH SÁCH TƯỜNG MINH (không theo tiền tố tên, để không vô tình tắt hàm nghiệp vụ).
 // Kết quả: model + undo/dirty, applyState/serializeAll, layout, engine luồng, dán Excel, checkInvariants chạy thẳng trong Node.
 // loadApp({ realRender:true }) giữ nguyên renderer thật (chạy trên DOM giả) — dùng cho test "render không được đổi document".
-// 12-wiring.js không nạp (toàn bộ là DOM); hai biến view-state nó khai báo (MOD, curTab) được đặt sẵn.
+// 12-wiring.js không nạp (toàn bộ là DOM); hai biến view-state và hai hàm của nó mà file khác gọi tới được đặt sẵn.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -36,7 +36,7 @@ export function loadApp(opts){
   ctx.window = ctx;
   vm.createContext(ctx);
   FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(dir, f + '.js'), 'utf8'), ctx, { filename: f + '.js' }));
-  vm.runInContext("var MOD = 'flow', curTab = 'org';", ctx);
+  vm.runInContext("var MOD = 'flow', curTab = 'org'; function refreshStateLabels(){} function setPrintPage(){}", ctx);
   const missing = RENDER_LAYER.filter(k => typeof ctx[k] !== 'function');
   if (missing.length) throw new Error('RENDER_LAYER names not found in app: ' + missing.join(', '));
   if (!opts.realRender) RENDER_LAYER.forEach(k => { ctx[k] = () => {}; });

@@ -10,6 +10,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'p
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
                '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.png': 'image/png' };
 
+// Header của bản deploy (public/_headers, khối "/*"): test chạy dưới đúng chính sách CSP đó
+const HEADERS = {};
+try{ fs.readFileSync(path.join(root, '_headers'), 'utf8').split('\n').forEach(l => { const m = /^\s+([\w-]+):\s*(.+)$/.exec(l); if (m) HEADERS[m[1]] = m[2]; }); }catch(_){/**/}
+
 export function startServer(){
   return new Promise(function(resolve){
     const srv = http.createServer(function(req, res){
@@ -18,7 +22,7 @@ export function startServer(){
       if (p === '/favicon.ico'){ res.writeHead(204); res.end(); return; }
       const f = path.join(root, p);
       if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()){ res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
+      res.writeHead(200, { ...HEADERS, 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
       fs.createReadStream(f).pipe(res);
     });
     srv.listen(0, '127.0.0.1', function(){ resolve({ srv, url: 'http://127.0.0.1:' + srv.address().port + '/' }); });
@@ -31,8 +35,8 @@ export async function openApp(opts){
   const { srv, url } = await startServer();
   const browser = await pw.chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
   const page = await browser.newPage({ viewport: { width: opts.width || 1400, height: opts.height || 900 } });
-  // Chromium headless không bao giờ trả lời hộp xin quyền Local Font Access -> gỡ API; test nào cần thì tự mock window.queryLocalFonts
-  await page.addInitScript(() => { window.queryLocalFonts = undefined; });
+  // Chromium headless không bao giờ trả lời hộp xin quyền Local Font Access và hộp chọn nơi lưu -> gỡ hai API; test nào cần thì tự mock
+  await page.addInitScript(() => { window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; });
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });

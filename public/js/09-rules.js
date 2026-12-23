@@ -20,35 +20,32 @@ function usageCount(rid){                     // đếm trên mọi scenario, c�
 function dropRole(flow, col, rid){
   if (FIXED_CBQLNS[flow] === col){ msg(t('msgCellFixed')); return; }
   if (!roleById(rid)) return;
+  // Ô đang chia theo phạm vi -> điền vào phạm vi còn trống đầu tiên; đủ hết thì từ chối (không xoá người của nhánh khác).
+  // Ô trống, hoặc ô có box "Tất cả" -> "Tất cả"; thay người đang có thì nói rõ đã thay ai.
+  var cur = (curGrid()[flow] || {})[col], placed = 'ALL', was = cur && cur.ALL && cur.ALL !== rid ? roleById(cur.ALL) : null;
+  if (cur && !cur.ALL){
+    placed = BRANCHES.concat('REST').filter(function(s){ return !cur[s]; })[0];
+    if (!placed){ msg(t('msgCellFull')); return; }
+  }
   mutate(null, function(){
-    var g = ownGrid();
-    var row = g[flow] || (g[flow] = {});
-    var a = row[col], placed = 'ALL';
-    // ô đã có phạm vi riêng -> điền vào phạm vi còn trống đầu tiên; đầy hết (hoặc ô trống / "Tất cả" / mode Ngành dọc) thì thay bằng "Tất cả"
-    if (a && !a.ALL){
-      var free = BRANCHES.concat('REST').filter(function(s){ return !a[s]; })[0];
-      if (free){ a[free] = rid; placed = free; }
-    }
-    if (placed === 'ALL') row[col] = {ALL: rid};
+    var g = ownGrid(), row = g[flow] || (g[flow] = {});
+    if (placed === 'ALL') row[col] = {ALL: rid}; else row[col][placed] = rid;
     animNextBox(chipKey(flow, col, placed), 'land');
   });
+  if (was) msg(tf('msgReplaced', { a: roleBoxName(was), b: roleBoxName(roleById(rid)) }) + t('undoHint'));
 }
 function chipKey(flow, col, scope){ return 'chip:' + flow + ':' + col + ':' + scope; }   // id cho takeAnim của chip trong ô
-function cycleScope(flow, col, scope){   // Tất cả -> Vận hành -> Kinh doanh -> Hỗ trợ -> Còn lại -> ...
+// Bấm nhãn phạm vi: sang phạm vi kế tiếp CÒN TRỐNG trong ô (Tất cả -> Vận hành -> Kinh doanh -> Hỗ trợ -> IT -> Kế toán -> Còn lại -> ...).
+// "Tất cả" chỉ tới được khi ô không còn box nào khác, vì nó thay cho mọi phạm vi: đi qua nó sẽ xoá người duyệt của các nhánh kia.
+function cycleScope(flow, col, scope){
   var cur = (curGrid()[flow] || {})[col];
   if (!cur || !cur[scope]) return;         // chip không tồn tại (gọi ngoài UI) -> không đụng ô
+  var i = SCOPES.indexOf(scope), alone = SCOPES.every(function(s){ return s === scope || !cur[s]; });
+  var next = SCOPES.slice(i + 1).concat(SCOPES.slice(0, i)).filter(function(s){ return s === 'ALL' ? alone : !cur[s]; })[0];
+  if (!next){ msg(t('msgCellFull')); return; }
   mutate(null, function(){
-    var a = ownGrid()[flow][col];
-    var rid = a[scope];
-    var next = SCOPES[(SCOPES.indexOf(scope) + 1) % SCOPES.length];
-    // bỏ qua phạm vi đang bị box khác chiếm, tránh ghi đè
-    var guard = 0;
-    while (next !== 'ALL' && a[next] && a[next] !== rid && guard++ < SCOPES.length){
-      next = SCOPES[(SCOPES.indexOf(next) + 1) % SCOPES.length];
-    }
-    delete a[scope];
-    if (next === 'ALL'){ BRANCHES.concat('REST').forEach(function(s){ delete a[s]; }); a.ALL = rid; }
-    else { delete a.ALL; a[next] = rid; }
+    var a = ownGrid()[flow][col], rid = a[scope];
+    delete a[scope]; a[next] = rid;
     animNextBox(chipKey(flow, col, next), 'flip');
   });
 }

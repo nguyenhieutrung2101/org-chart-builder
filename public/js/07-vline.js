@@ -41,9 +41,9 @@ function renderVline(){
     });
   });
   vnodes.forEach(function(n, id){
-    var pv = pos.get(id), dp = vdisp(n);
+    var pv = pos.get(id), dp = vdisp(n), ac = takeAnim(id);
     var d = document.createElement('div');
-    d.className = 'node' + (id === vsel ? ' sel' : '');
+    d.className = 'node' + (id === vsel ? ' sel' : '') + (ac ? ' ' + ac : '');
     d.dataset.id = id;
     d.style.left = pv.x + 'px'; d.style.top = pv.y + 'px';
     d.style.background = n.orgId ? 'var(--paper)' : 'var(--cyan)';   // global tự vẽ = cyan, import = trắng
@@ -87,18 +87,12 @@ function renderVPanel(){
     + (imported ? '<div class="hint" style="margin-top:8px">' + t('vImportedNote') + '</div>' : '')
     + '<div class="row"><button id="vbChild">' + t('btnChild') + '</button><button id="vbSib">' + t('btnSib') + '</button></div>'
     + '<div class="row"><button id="vbL">◀</button><button id="vbR">▶</button><button id="vbDel" class="danger">' + t('btnDel') + '</button></div>';
-  var fD = $('vfD'); fD.value = dp.dept;
+  var fD = $('vfD'); fD.value = dp.dept; upperOnBlur(fD);
   var fC = $('vfC'); fC.value = dp.title;
   var fP = $('vfP'); fP.value = dp.person;
   if (!imported){
     var patch = function(){ patchVNodeText(n); };
-    fD.oninput = function(){
-      mutate('v:' + vsel + ':d', function(){
-        var s0 = fD.selectionStart, up = fD.value.toUpperCase();
-        if (up !== fD.value){ fD.value = up; try{ fD.setSelectionRange(s0,s0); }catch(_){/**/} }
-        n.dept = fD.value;
-      }, patch);
-    };
+    fD.oninput = function(){ mutate('v:' + vsel + ':d', function(){ n.dept = fD.value.toUpperCase(); }, patch); };
     fC.oninput = function(){ mutate('v:' + vsel + ':c', function(){ n.title = fC.value; }, patch); };
     fP.oninput = function(){ mutate('v:' + vsel + ':p', function(){ n.person = fP.value; }, patch); };
   }
@@ -192,24 +186,26 @@ function vImport(){
   var nid = $('vImportPick').value;
   if (!nid || !nodes.has(nid)){ msg(t('msgPickStar')); return; }
   if (!vsel || !vnodes.has(vsel)){ msg(t('msgPickVParent')); return; }
-  mutate(null, function(){
+  mutate(null, function(){                         // vẫn chọn cấp trên: import tiếp người thứ hai, thứ ba vào cùng cấp trên đó
     var id = vnn('','','', nid, vsel);
     vnodes.get(vsel).children.push(id);
-    vsel = id;
+    animNextBox(id, 'pop');
   });
 }
-// Box SĐTC bị xóa -> gỡ node import mồ côi (con của nó nối lên cha)
+function vname(v){ var d = vdisp(v); return d.person || d.title || d.dept || t('emptyBox'); }
+// Box SĐTC bị xóa -> gỡ node import mồ côi (con của nó nối lên cha). Trả về các node còn lại đã đổi cấp trên, để delNode báo cho người dùng.
 function pruneVlineOrphans(){
-  var orphans = [];
+  var orphans = [], moved = [];
   vnodes.forEach(function(n){ if (n.orgId && !nodes.has(n.orgId)) orphans.push(n); });
   orphans.forEach(function(n){
     if (!vnodes.has(n.id)) return;
     var arr = n.parent && vnodes.has(n.parent) ? vnodes.get(n.parent).children : vroots;
     var i = arr.indexOf(n.id);
     var kids = n.children.slice();
-    kids.forEach(function(c){ vnodes.get(c).parent = n.parent; });
+    kids.forEach(function(c){ vnodes.get(c).parent = n.parent; if (moved.indexOf(c) < 0) moved.push(c); });
     if (i >= 0) arr.splice.apply(arr, [i, 1].concat(kids));
     vnodes.delete(n.id);
     if (vsel === n.id) vsel = null;
   });
+  return moved.filter(function(c){ return vnodes.has(c); }).map(function(c){ return vnodes.get(c); });
 }

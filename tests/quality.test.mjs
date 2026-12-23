@@ -95,6 +95,7 @@ await page.click('#bPasteGo');
 check('a real label ("Mã FC") is guessed as header again on the next paste and dropped without any click', guessed2 === true && (await ev(() => fcs.length === 6 && fcs.slice(-1)[0].code === 'F9')));
 
 // ---- mở file JSON qua ô chọn file: trùng ID -> từ chối, dữ liệu giữ nguyên; tham chiếu hỏng -> mở nhưng báo số lượng ----
+page.on('dialog', d => d.accept());                              // tài liệu đang có thay đổi chưa lưu -> app hỏi trước khi mở file khác
 const before = await ev(() => JSON.stringify(serializeAll()));
 await page.setInputFiles('#fileIn', { name: 'dup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ v: 11, roots: [{ id: 'n1', t: 'CC', children: [] }, { id: 'n1', t: 'CC', children: [] }] })) });
 await page.waitForFunction(() => document.getElementById('msg').textContent.includes('n1'));

@@ -19,14 +19,17 @@ function addRoot(){
     id = nn('','','','CC', null); rootIds.push(id);
   }, function(){ select(id, true); });
 }
+// Đang focus một nhánh mà box mới nằm ngoài nhánh đó -> bỏ focus, nếu không bấm thêm mà chẳng thấy gì (trang in luôn vẽ đủ nên không cần)
+function showNew(id){ if (MOD === 'flow' && focusId && !visibleSet().has(id)){ focusId = null; msg(t('msgUnfocusNew')); } }
 function addChild(pid){
-  var id;
+  var id, p = nodes.get(pid), typed = p.children.length ? null : p.hc;
   mutate(null, function(){
-    var p = nodes.get(pid);
     p.collapsed = false;
     id = nn('','','', LEVELS[Math.min(LMAX, rnum(p.t) + 1)], pid);
     p.children.push(id);
+    showNew(id);
   }, function(){ select(id, true); });
+  if (typed != null) msg(tf('msgHcHidden', { name: dispName(p), n: typed }));   // số tự nhập nhường chỗ cho tổng của các box con: nói ra
 }
 function addSib(id){
   var nid;
@@ -35,6 +38,7 @@ function addSib(id){
     nid = nn('','','', n.t, n.parent);
     var arr = n.parent ? nodes.get(n.parent).children : rootIds;
     arr.splice(arr.indexOf(id) + 1, 0, nid);
+    showNew(nid);
   }, function(){ select(nid, true); });
 }
 function subCount(id){
@@ -51,24 +55,33 @@ function delNode(id){
   var n = nodes.get(id);
   if (n.children.length &&
       !confirm(tf('cfmDelNode', { name: dispName(n), n: subCount(id)-1 }))) return;
-  var gone = mutate(null, function(){
+  // Xoá box có thể đổi người duyệt ở chỗ khác: gom hết vào một thông báo thay vì đổi im lặng
+  var name = dispName(n), what = [], moved, gone = mutate(null, function(){
     var arr = n.parent ? nodes.get(n.parent).children : rootIds;
     arr.splice(arr.indexOf(id), 1);
     wipe(id);
     if (focusId && !nodes.has(focusId)) focusId = null;
-    fcGroups.forEach(function(g){ if (g.cbqlns && !nodes.has(g.cbqlns)) g.cbqlns = null; });
-    pruneVlineOrphans();                         // node import trên cây ngành dọc trỏ box vừa xóa
+    var lost = fcGroups.filter(function(g){ return g.cbqlns && !nodes.has(g.cbqlns); });
+    lost.forEach(function(g){ g.cbqlns = null; });
+    if (lost.length) what.push(tf('delGroups', { list: someNames(lost.map(function(g){ return g.code || g.name || t('groupUnnamed'); })) }));
+    moved = pruneVlineOrphans();                 // node import trên cây ngành dọc trỏ box vừa xóa
     var el = document.querySelector('#canvas .node[data-id="' + id + '"]');   // bản sao mờ dần tại chỗ cũ (renderCanvas bỏ qua .gone)
     if (el){ el.classList.add('gone'); setTimeout(function(){ el.remove(); }, 250); }
     sel = null;
     return pruneNodeRoles();                     // box vai trò link tới box vừa xóa (+ ô luật đang dùng nó)
   });
-  if (gone.boxes) msg(tf('msgRolesPruned', { n: gone.boxes, c: gone.cells }));
+  if (gone.boxes) what.push(tf('delRoles', { n: gone.boxes, c: gone.cells }));
+  if (moved.length) what.push(tf('delVline', { list: someNames(moved.map(vname)), to: someNames(moved.map(function(v){ return v.parent ? vname(vnodes.get(v.parent)) : t('delVlineNone'); })) }));
+  if (what.length) msg(tf('msgDelNode', { name: name, what: what.join(' · ') }) + t('undoHint'));
 }
+// Danh sách tên trong thông báo: tối đa 3 tên khác nhau, còn lại ghi số
+function someNames(list){ var u = Array.from(new Set(list)); return u.slice(0, 3).join(', ') + (u.length > 3 ? ' (+' + (u.length - 3) + ')' : ''); }
 function moveSib(id, dir){
   var n = nodes.get(id);
   var arr = n.parent ? nodes.get(n.parent).children : rootIds;
   var i = arr.indexOf(id), j = i + dir;
+  // Trên trang in, box xếp dọc và box dàn ngang nằm ở hai nhóm riêng: đổi chỗ với box cùng nhóm gần nhất, nếu không bấm mà không thấy gì đổi
+  while (MOD === 'doc' && arr[j] && nodes.get(arr[j]).stack !== n.stack) j += dir;
   if (j < 0 || j >= arr.length) return;
   mutate(null, function(){ var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp; });
 }

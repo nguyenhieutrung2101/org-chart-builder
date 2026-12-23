@@ -97,7 +97,7 @@ function seedRules(){
 
 // Lớp trình bày của module "Trình bày sơ đồ" — không ảnh hưởng luồng duyệt
 function defaultDoc(){
-  return { page:'A4', orient:'L', autoH:false, font:'app', scheme:'classic', header:'', logo:'',
+  return { page:'A4', orient:'L', autoH:false, font:'app', scheme:'classic', lang:LANG, header:'', logo:'',   // lang: ngôn ngữ của nhãn in trên trang, là của tài liệu
            code:{ code:'', date:'', author:'', reviewer:'', approver:'' },
            notes:[],
            show:{ legend:true, code:true, notes:true, hc:true, desc:true, fit:true } };
@@ -106,11 +106,12 @@ function defaultDoc(){
 function cleanDoc(src){
   var d = defaultDoc();
   if (!src || typeof src !== 'object') return d;
-  if (PAGE_MM[src.page]) d.page = src.page;
+  if (hasOwn(PAGE_MM, src.page)) d.page = src.page;
   if (src.orient === 'P' || src.orient === 'L') d.orient = src.orient;
   d.autoH = !!src.autoH;
-  d.logo = typeof src.logo === 'string' ? src.logo.slice(0, 200000) : '';
-  if (DOC_FONTS[src.font]) d.font = src.font;
+  d.logo = typeof src.logo === 'string' ? src.logo : '';   // không cắt bớt: SVG bị cắt là SVG hỏng (giới hạn độ dài báo ngay lúc dán)
+  if (hasOwn(DOC_FONTS, src.font)) d.font = src.font;
+  if (hasOwn(STR, src.lang)) d.lang = src.lang;
   if (src.scheme === 'classic' || src.scheme === 'pastel') d.scheme = src.scheme;
   d.header = String(src.header || '');
   Object.keys(d.code).forEach(function(k){ if (src.code && src.code[k] != null) d.code[k] = String(src.code[k]); });
@@ -122,7 +123,10 @@ function cleanDoc(src){
 }
 var doc = defaultDoc();
 
-var undoStack = [], lastSnapKey = null, dirty = false;
+var undoStack = [], lastSnapKey = null, lastSnapAt = 0, dirty = false;
+var TYPE_GAP = 3000;             // ngừng quá 3 giây rồi gõ tiếp vào cùng ô = một bước Undo mới
+// Mở file khi tài liệu cũ chưa lưu: bản cũ nằm lại ở đáy undoStack ({snap, file}), nên Ctrl+Z về được tới nó. null = không có
+var openedOver = null;
 // Tab của module Luồng duyệt đang "cũ" (dữ liệu đổi từ lần vẽ cuối). renderAll/refreshView chỉ vẽ tab đang mở;
 // showTab vẽ tab cũ đúng lúc mở nó. mutate() đánh dấu tất cả khi commit vì mọi thay đổi dữ liệu đều đi qua đó.
 var staleTabs = { org:true, vline:true, rules:true, flow:true };
@@ -134,7 +138,7 @@ function serializeAll(){
            vlineGrids:vlineGrids, ruleMode:ruleMode, vroots:vroots.map(vser),
            cigs:cigs, doc:doc };
 }
-// Chụp snapshot cho Undo trước một thay đổi. key khác null = đang gõ liên tục vào cùng một ô: cả chuỗi gõ chỉ chụp một lần.
+// Chụp snapshot cho Undo trước một thay đổi. key khác null = đang gõ liên tục vào cùng một ô: cả chuỗi gõ chỉ chụp một lần (tới khi ngừng > TYPE_GAP).
 // dirty + cờ tab cũ đặt TRƯỚC khi quyết định gộp, vì thay đổi vẫn là thay đổi dù không chụp thêm snapshot
 // (trước đây: Save rồi gõ tiếp đúng ô cũ -> gộp -> dirty vẫn false -> đóng tab không cảnh báo).
 // CỬA DUY NHẤT cho mọi thay đổi dữ liệu — một transaction:
@@ -149,19 +153,46 @@ function mutate(key, fn, after){
   catch(e){ rollback(before); msg(t('msgMutateFail')); throw e; }
   if (bad.length){ rollback(before); msg(t('msgMutateFail')); throw new Error('invariants: ' + bad.join('; ')); }
   if (JSON.stringify(serializeAll()) !== before){
-    if (key === null || key !== lastSnapKey){ undoStack.push(before); if (undoStack.length > 60) undoStack.shift(); }
-    lastSnapKey = key; dirty = true; markStale();
+    var now = Date.now();
+    if (key === null || key !== lastSnapKey || now - lastSnapAt > TYPE_GAP){ undoStack.push(before); if (undoStack.length > 60) undoStack.shift(); }
+    lastSnapKey = key; lastSnapAt = now; dirty = true; markStale();
   }
   (after || renderAll)();
   return r;
 }
-function rollback(before){ applyState(JSON.parse(before)); renderAll(); }   // dirty/history chưa đổi nên không cần phục hồi
+function rollback(before){ restore(before); renderAll(); }   // dirty/history chưa đổi nên không cần phục hồi
+// Đưa document về một snapshot mà người dùng vẫn đứng nguyên chỗ: box đang chọn, node ngành dọc đang chọn, CIG đang sửa (nếu còn tồn tại).
+// applyState xoá cả ba vì nó cũng dùng để mở file khác; Undo mà nhảy về "Chung" thì lần sửa kế tiếp rơi nhầm vào luật Chung.
+function restore(snap){
+  var s = sel, v = vsel, c = curCig;
+  applyState(JSON.parse(snap));
+  if (s && nodes.has(s)) sel = s;
+  if (v && vnodes.has(v)) vsel = v;
+  if (c && cigById(c)) curCig = c;
+}
+// Vẽ lại dựng ô nhập mới nên con trỏ rơi mất. Nhớ ô đang gõ (theo id; không có id thì theo hàng dữ liệu hoặc khung chứa + thứ tự ô) và trả
+// về hàm đặt con trỏ lại đúng ô đó.
+function focusMark(){
+  var a = document.activeElement, all = 'input,select,textarea';
+  if (!a || !a.matches || !a.matches(all)) return function(){};
+  var row = a.id ? a : a.closest('tr[data-fcid],tr[data-gid]') || a.closest('[id]');
+  if (!row) return function(){};
+  var css = row.id ? '#' + row.id : row.dataset.fcid ? 'tr[data-fcid="' + row.dataset.fcid + '"]' : 'tr[data-gid="' + row.dataset.gid + '"]';
+  var i = a.id ? -1 : [].indexOf.call(row.querySelectorAll(all), a);
+  return function(){
+    var r = document.querySelector(css), el = r && (i < 0 ? r : r.querySelectorAll(all)[i]);
+    if (el && el !== document.activeElement) el.focus({ preventScroll:true });
+  };
+}
 function undo(){
+  if (abortRowDrag()) return;                       // đang kéo box dở: Ctrl+Z = bỏ cú kéo, không lùi thêm bước nào
   if (!undoStack.length){ msg(t('msgNoUndo')); return; }
-  try { applyState(JSON.parse(undoStack.pop())); }
+  var refocus = focusMark(), snap = undoStack.pop(), over = openedOver && openedOver.snap === snap ? openedOver : null;
+  try { if (over) applyState(JSON.parse(snap)); else restore(snap); }
   catch(e){ msg(t('msgUndoErr')); return; }
+  if (over){ docFile = over.file; openedOver = null; }   // về lại tài liệu trước khi mở file -> lần Lưu sau cũng gợi ý đúng tên của nó
   lastSnapKey = null; dirty = true;
-  renderAll(); msg(t('msgUndone'));
+  renderAll(); refocus(); msg(t(over ? 'msgUndoneOpen' : 'msgUndone'));
 }
 // Bất biến dữ liệu — test gọi sau mỗi thao tác (và fuzz). Trả về danh sách vi phạm, rỗng = ổn.
 // Cây: mỗi node đến được đúng một lần từ rootIds, parent/children khớp nhau, cấp con >= cấp cha, stack chỉ ở node có cha.

@@ -8,12 +8,13 @@ function applyZoomView(){
   $('canvas').style.transform = 'scale(' + zoom + ')';
   var lbl = $('zoomLbl'); if (lbl) lbl.textContent = Math.round(zoom*100) + '%';
 }
-function clampZoom(z){ return Math.min(ZMAX, Math.max(ZMIN, z)); }
+function fitScale(){ var cw = $('canvasWrap'); return Math.min(cw.clientWidth / worldW, cw.clientHeight / worldH); }   // tỉ lệ để cả sơ đồ lọt khung nhìn
+// 20%–200%; sơ đồ rộng tới mức 20% vẫn chưa thấy hết thì được thu tiếp, tới đúng mức vừa màn hình
+function clampZoom(z){ var f = fitScale(); return Math.min(ZMAX, Math.max(f > 0 ? Math.min(ZMIN, f) : ZMIN, z)); }
 function fitZoom(){
   var cw = $('canvasWrap');
-  var z = Math.min(cw.clientWidth / worldW, cw.clientHeight / worldH, 1);
   zoomAnim = null;                                  // huỷ animation dở dang
-  zoom = clampZoom(z);
+  zoom = clampZoom(Math.min(fitScale(), 1));
   applyZoomView();
   cw.scrollLeft = 0; cw.scrollTop = 0;
   syncMiniView();

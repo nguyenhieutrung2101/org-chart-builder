@@ -47,7 +47,7 @@
 
 document.addEventListener('keydown', function(e){
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z'){
-    if (e.target && e.target.tagName === 'TEXTAREA') return;   // ô dán Excel: để trình duyệt undo gõ phím
+    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.hasAttribute('data-own-undo'))) return;   // ô dán Excel, ô lọc: chữ trong ô không thuộc tài liệu -> trình duyệt tự undo
     e.preventDefault(); undo();
   }
 });
@@ -55,6 +55,7 @@ document.addEventListener('keydown', function(e){
 var curTab = 'org';                            // tab đang mở của module Luồng duyệt
 function showTab(which){
   curTab = which;
+  document.documentElement.dataset.tab = which;  // CSS in: chỉ in tab đang mở
   // các tab đều là flex-column để con bên trong giãn hết chiều cao viewport
   $('tabOrg').style.display   = which === 'org'   ? 'flex' : 'none';
   $('tabVline').style.display = which === 'vline' ? 'flex' : 'none';
@@ -158,7 +159,10 @@ $('bZoomFit').onclick   = fitZoom;
 $('bRoot').onclick   = addRoot;
 $('bSave').onclick   = saveJSON;
 $('bOpen').onclick   = function(){ $('fileIn').click(); };
-$('fileIn').onchange = function(e){ if (e.target.files[0]) loadJSON(e.target.files[0]); e.target.value=''; };
+$('fileIn').onchange = function(e){
+  var f = e.target.files[0]; e.target.value = '';
+  if (f && (!dirty || confirm(t('cfmOpenDirty')))) loadJSON(f);
+};
 $('bCopy').onclick   = copyTable;
 $('bDrawio').onclick = exportDrawio;
 $('bUndo').onclick   = undo;
@@ -225,6 +229,7 @@ var hdr = document.querySelector('header'), lsplit = $('landingSplit'), lcorner 
 var REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;   // người dùng tắt chuyển động: bỏ chờ animation
 function showModule(m){
   MOD = m;
+  document.documentElement.dataset.mod = m;      // CSS in khác nhau theo module
   hdr.style.display           = m === 'landing' ? 'none' : '';
   $('landing').style.display  = m === 'landing' ? 'flex' : 'none';
   $('tabDoc').style.display   = m === 'doc' ? 'flex' : 'none';
@@ -289,6 +294,19 @@ $('bDZoomIn').onclick    = function(){ dAnimateZoomTo((dzoomAnim ? dzoomAnim.tar
 $('bDZoomOut').onclick   = function(){ dAnimateZoomTo((dzoomAnim ? dzoomAnim.target : dzoom) / ZSTEP); };
 $('bDZoomReset').onclick = function(){ dAnimateZoomTo(1); };
 $('bDZoomFit').onclick   = dZoomFit;
+// Trước khi in (nút In, Ctrl+P, menu của trình duyệt): khổ giấy theo module đang mở, và tỉ lệ thu cho những vùng rộng hơn trang.
+// Module Trình bày in đúng khổ của tài liệu; module Luồng duyệt in tab đang mở trên A4 ngang, lề 10 mm (phần còn lại ở CSS @media print).
+function setPrintPage(){
+  var P = docPageSize();
+  $('printPage').textContent = MOD === 'doc' ? '@page{size:' + P.w + 'mm ' + docView.pageH + 'mm;margin:0}' : '@page{size:A4 landscape;margin:10mm}';
+  if (MOD !== 'flow') return;
+  var W = 277 * PX_PER_MM, H = 188 * PX_PER_MM, vars = document.documentElement.style, vc = $('vcanvas').style, tb = document.querySelector('#tblHost table');
+  function fit(w, h){ return Math.min(1, W / w, H / h).toFixed(4); }
+  vars.setProperty('--pz',  fit(worldW, worldH));                                          // sơ đồ và cây ngành dọc: vừa một trang
+  vars.setProperty('--pvz', fit(parseFloat(vc.width) || 1, parseFloat(vc.height) || 1));
+  vars.setProperty('--ptz', fit(tb ? tb.offsetWidth || 1 : 1, 1));                         // bảng phân cấp: vừa bề ngang, dài thì sang trang
+}
+window.addEventListener('beforeprint', setPrintPage);
 $('bPrint').onclick = docPrint;
 $('bPdf').onclick   = docPdf;
 $('bTglDPanel').onclick = function(){ dpanelHidden = !dpanelHidden; $('dpanel').style.display = dpanelHidden ? 'none' : ''; refreshStateLabels(); };

@@ -35,7 +35,9 @@ function docPageSize(){
 }
 function docColors(){ return doc.scheme === 'pastel' ? TCOLOR : TCOLOR_CLASSIC; }
 function docFont(){ return DOC_FONTS[doc.font] || DOC_FONTS.app; }
-function docLevelName(L){ return L === 'ĐB' ? t('lvlDB') : L === 'CC' ? t('lvlCC') : L; }
+// Chữ IN TRÊN TRANG (khối mã văn bản, bảng màu cấp, "Ghi chú") theo ngôn ngữ của tài liệu (doc.lang, lưu trong file), không theo người đang mở
+function docT(k){ return STR[doc.lang][k]; }
+function docLevelName(L){ return L === 'ĐB' ? docT('lvlDB') : L === 'CC' ? docT('lvlCC') : L; }
 function rowPitch(){ return DBOX.h + DBOX.gy; }
 
 /* ---------- đo chữ bằng canvas — mọi kích thước theo mm ---------- */
@@ -76,10 +78,11 @@ function fitLines(str, maxW, size, minSize, maxLines, weight, style, fam){
   }
 }
 // Nội dung 3 khối của một box trong chiều cao cố định DBOX.h (~5 dòng): tên phòng ≤ 2 dòng rồi co; chức danh (+cấp) 1 dòng rồi co;
-// người phụ trách mỗi dòng nhập = ≥1 dòng vẽ. Tổng quá cao -> co đồng loạt cả 3 khối (giữ tỉ lệ) tới khi vừa, không phình box.
+// người phụ trách mỗi dòng nhập = ≥1 dòng vẽ. Tổng quá cao -> co đồng loạt cả 3 khối (giữ tỉ lệ) tới khi vừa, không phình box:
+// từng bậc 5% tới một nửa cỡ chữ, sau đó 8% mỗi bậc cho box nhiều người.
 function boxContent(n, fam, W){
-  var maxW = W - 3, limit = DBOX.h - 3.2, best = null;
-  for (var f = 1; f >= 0.5; f -= 0.05){
+  var maxW = W - 3, limit = DBOX.h - 3.2, f = 1, c;
+  function at(f){
     var dept = n.dept ? fitLines(n.dept, maxW, 3.1 * f, 2.3 * f, 2, 'bold', 'normal', fam) : { lines:[], size:3.1 * f };
     var ttl = n.title || '';
     if (!n.hideLv) ttl = ttl ? ttl + ' (' + n.t + ')' : '(' + n.t + ')';
@@ -87,10 +90,10 @@ function boxContent(n, fam, W){
     var person = n.person ? { lines:wrapText(n.person, maxW, 2.9 * f, 'normal', 'italic', fam), size:2.9 * f } : { lines:[], size:2.9 * f };
     var blocks = [dept, title, person].filter(function(b){ return b.lines.length; });
     var contentH = blocks.reduce(function(s, b){ return s + b.lines.length * b.size * 1.2; }, 0) + Math.max(0, blocks.length - 1) * 0.5;
-    best = { dept:dept, title:title, person:person, contentH:contentH, scale:f };
-    if (contentH <= limit) break;
+    return { dept:dept, title:title, person:person, contentH:contentH, scale:f };
   }
-  return best;
+  for (c = at(f); c.contentH > limit && f > 0.05; c = at(f)) f = f > 0.55 ? f - 0.05 : f * 0.92;
+  return c;
 }
 
 /* ---------- tạo phần tử SVG ---------- */
@@ -106,7 +109,7 @@ function svText(parent, x, y, str, o){
                        'text-anchor':o.anchor || null, fill:o.fill || INK, class:o.cls || null }, parent);
   e.textContent = str;
   if (o.deco === 'underline'){
-    var w = textW(str, o.size, o.weight, o.style, parent.ownerSVGElement ? parent.ownerSVGElement.getAttribute('font-family') : 'sans-serif');
+    var w = textW(str, o.size, o.weight, o.style, (parent.ownerSVGElement || parent).getAttribute('font-family'));
     var x1 = o.anchor === 'middle' ? x - w / 2 : x;
     sv('line', { x1:x1, y1:y + o.size * 0.18, x2:x1 + w, y2:y + o.size * 0.18, stroke:o.fill || INK, 'stroke-width':o.size * 0.06 }, parent);
   }
@@ -155,7 +158,11 @@ function docLayout(fam){
     pos.set(id, { x:x + m.bx, y:row.get(id) * PITCH, w:W, h:H, row:row.get(id) });
     if (k.spread.length){
       var cx = x + m.colsX;
-      if (k.stacked.length){ k.stacked.forEach(function(c){ place(c, cx + DBOX.stub); }); cx += m.groupW + DBOX.gx; }
+      if (k.stacked.length){                            // trục dọc của nhóm: mép trái của CẢ nhóm, không phải của box đầu tiên (box có cấp dưới nằm lùi vào giữa nhánh của nó)
+        pos.get(id).spineX = cx;
+        k.stacked.forEach(function(c){ place(c, cx + DBOX.stub); });
+        cx += m.groupW + DBOX.gx;
+      }
       k.spread.forEach(function(c){ place(c, cx); cx += measure(c).w + DBOX.gx; });
     } else if (k.stacked.length) k.stacked.forEach(function(c){ place(c, x + DBOX.sx); });
   }
@@ -184,7 +191,7 @@ function docEdges(id, pos){
       return out;
     }
     var xs = spread.map(function(c){ var q = pos.get(c); return q.x + q.w / 2; });
-    var spineX = stacked.length ? pos.get(stacked[0]).x - DBOX.stub : null;
+    var spineX = stacked.length ? p.spineX : null;
     var minX = Math.min.apply(null, xs.concat([cxP]).concat(spineX != null ? [spineX] : []));
     var maxX = Math.max.apply(null, xs.concat([cxP]));
     out.push({ pts:[[cxP, bottom], [cxP, busY]] });
@@ -200,61 +207,77 @@ function docEdges(id, pos){
 }
 
 /* ---------- dựng trang ---------- */
-// forExport = true: không highlight/đường kẻ hàng, font-family = tên font nhúng PDF (svg2pdf tra theo tên đã addFont)
-function buildDocSvg(forExport){
-  var P = docPageSize(), M = DOC_M, F = docFont(), fam = forExport ? F.pdf : F.css, COL = docColors();
+// forExport = true: không highlight/đường kẻ hàng, font-family = tên font nhúng PDF (svg2pdf tra theo tên đã addFont).
+// font: bộ font đã nạp cho PDF (mặc định là font đang chọn)
+function buildDocSvg(forExport, font){
+  var P = docPageSize(), M = DOC_M, F = font || docFont(), fam = forExport ? F.pdf : F.css, COL = docColors();
   var svg = sv('svg', { xmlns:SVGNS, 'font-family':fam });
   var bg = sv('rect', { x:0, y:0, width:P.w, height:P.h, fill:'#fff' }, svg);
   var y = M, blocks = [];                             // blocks: vùng đã dùng ở đầu trang (mã văn bản + ghi chú, bảng màu) để sơ đồ né
-  if (doc.header.trim()){
-    svText(svg, P.w / 2, y + 5, doc.header, { size:5.5, weight:'bold', anchor:'middle' });
-    y += 9;
+  var lgW = 22, lgH = 4.4, lx = P.w - M - lgW;        // bảng màu cấp: góc phải
+  var logo = doc.logo ? docLogo(doc.logo) : null, logoW = 0, logoH = 0;
+  if (logo){                                          // logo cố định 8 mm cao ở góc trái trên, không co theo trang; chỉ thu lại khi dài hơn cả bề ngang trang
+    logoH = DBOX.logoH; logoW = logoH * logo.ratio;
+    if (logoW > P.w - 2 * M){ logoH *= (P.w - 2 * M) / logoW; logoW = P.w - 2 * M; }
+  }
+  var header = doc.header.trim();
+  if (header){                                        // một dòng 5.5 mm giữa trang; dài hơn chỗ trống thì xuống dòng rồi co (tới 4.2 mm), không tràn lề, không đè logo
+    var tw = P.w - 2 * (M + (logo ? logoW + 4 : 0));  // canh giữa trang nên chỗ trống tính đối xứng
+    if (tw < P.w * 0.35 && textW(header, 5.5, 'bold', 'normal', fam) > tw){ y = M + logoH + 2; tw = P.w - 2 * M; }   // cạnh logo quá hẹp: tiêu đề xuống dưới logo
+    var ti = fitLines(header, tw, 5.5, 4.2, 2, 'bold', 'normal', fam), tlh = ti.size * 1.25;
+    ti.lines.forEach(function(ln, i){ svText(svg, P.w / 2, y + 5 + i * tlh, ln, { size:ti.size, weight:'bold', anchor:'middle' }); });
+    y += 9 + (ti.lines.length - 1) * tlh;
   }
   var leftY = y, rightY = y, x0 = M, leftW = 0;
-  var logo = doc.logo ? docLogoSvg(doc.logo) : null;
-  if (logo){                                          // logo cố định 8 mm cao ở góc trái trên, không co theo trang
-    var lw0 = DBOX.logoH * logo.ratio;
-    logo.el.setAttribute('x', M); logo.el.setAttribute('y', M); logo.el.setAttribute('width', lw0); logo.el.setAttribute('height', DBOX.logoH);
-    svg.appendChild(logo.el);
-    leftY = Math.max(leftY, M + DBOX.logoH + 3); leftW = Math.max(leftW, lw0);
+  var freeW = (doc.show.legend ? lx - 5 : P.w - M) - M;   // bề ngang cho mã văn bản + ghi chú: chừa bảng màu ở góc phải; dòng dài hơn thì xuống dòng
+  if (logo){
+    svg.appendChild(logoImage(logo, forExport, { x:M, y:M, width:logoW, height:logoH }));
+    leftY = Math.max(leftY, M + logoH + 3); leftW = Math.max(leftW, logoW);
+    if (M + logoW > lx - 3) rightY = Math.max(rightY, M + logoH + 3);   // logo dài chạm bảng màu: bảng màu bắt đầu dưới logo
   }
   if (doc.show.code){
     var labels = [['dcCode', 'code'], ['dcDate', 'date'], ['dcAuthor', 'author'], ['dcReviewer', 'reviewer'], ['dcApprover', 'approver']];
-    var lw = 0;
-    labels.forEach(function(l){ lw = Math.max(lw, textW(t(l[0]), 2.7, 'normal', 'italic', fam)); });
-    labels.forEach(function(l, i){
-      var yy = leftY + 3 + i * 3.9;
-      svText(svg, x0, yy, t(l[0]), { size:2.7, style:'italic' });
-      svText(svg, x0 + lw + 1.5, yy, ':', { size:2.7, style:'italic' });
-      if (doc.code[l[1]]){ svText(svg, x0 + lw + 4, yy, doc.code[l[1]], { size:2.7, style:'italic' }); leftW = Math.max(leftW, lw + 4 + textW(doc.code[l[1]], 2.7, 'normal', 'italic', fam)); }
-      else leftW = Math.max(leftW, lw + 3);
+    var lw = 0, cy = leftY + 3;
+    labels.forEach(function(l){ lw = Math.max(lw, textW(docT(l[0]), 2.7, 'normal', 'italic', fam)); });
+    labels.forEach(function(l){
+      var v = doc.code[l[1]], vl = v ? wrapText(v, freeW - lw - 4, 2.7, 'normal', 'italic', fam) : [];
+      svText(svg, x0, cy, docT(l[0]), { size:2.7, style:'italic' });
+      svText(svg, x0 + lw + 1.5, cy, ':', { size:2.7, style:'italic' });
+      vl.forEach(function(ln, i){
+        svText(svg, x0 + lw + 4, cy + i * 3.9, ln, { size:2.7, style:'italic' });
+        leftW = Math.max(leftW, lw + 4 + textW(ln, 2.7, 'normal', 'italic', fam));
+      });
+      leftW = Math.max(leftW, lw + 3);
+      cy += Math.max(1, vl.length) * 3.9;
     });
-    leftY += 5 * 3.9 + 2.5;
+    leftY = cy - 0.5;
   }
   if (doc.show.notes && doc.notes.length){
-    svText(svg, x0 + 1.5, leftY + 2.8, t('notesH') + ':', { size:2.8, weight:'bold', style:'italic', deco:'underline' });
+    svText(svg, x0 + 1.5, leftY + 2.8, docT('notesH') + ':', { size:2.8, weight:'bold', style:'italic', deco:'underline' });
     leftY += 4.6;
-    doc.notes.forEach(function(nt, i){
-      var yy = leftY + i * 4.2;
-      sv('rect', { x:x0, y:yy, width:3.6, height:3.6, fill:'#fff', stroke:INK, 'stroke-width':0.25 }, svg);
-      svText(svg, x0 + 1.8, yy + 2.7, nt.key, { size:2.4, weight:'bold', anchor:'middle' });
-      svText(svg, x0 + 5.5, yy + 2.7, nt.text, { size:2.7, style:'italic' });
-      leftW = Math.max(leftW, 5.5 + textW(nt.text, 2.7, 'normal', 'italic', fam));
+    doc.notes.forEach(function(nt){
+      var nl = wrapText(nt.text, freeW - 5.5, 2.7, 'normal', 'italic', fam);
+      sv('rect', { x:x0, y:leftY, width:3.6, height:3.6, fill:'#fff', stroke:INK, 'stroke-width':0.25 }, svg);
+      svText(svg, x0 + 1.8, leftY + 2.7, nt.key, { size:2.4, weight:'bold', anchor:'middle' });
+      nl.forEach(function(ln, i){
+        svText(svg, x0 + 5.5, leftY + 2.7 + i * 3.5, ln, { size:2.7, style:'italic' });
+        leftW = Math.max(leftW, 5.5 + textW(ln, 2.7, 'normal', 'italic', fam));
+      });
+      leftY += 4.2 + (nl.length - 1) * 3.5;
     });
-    leftY += doc.notes.length * 4.2 + 2.5;
+    leftY += 2.5;
   }
   if (leftY > y || logo) blocks.push({ x0:M, x1:M + leftW, y0:Math.min(y, M), y1:leftY });
   if (doc.show.legend){
     var items = [['ĐB', docLevelName('ĐB')], ['CC', docLevelName('CC')], ['T1', 'T1'], ['T2', 'T2'], ['T3', 'T3'], ['T4', 'T4'], ['T5', 'T5'], ['T6', 'T6/T7/T8']];
-    var lgW = 22, lgH = 4.4, lx = P.w - M - lgW;
-    var gl = sv('g', { class:'dlegend' }, svg);
+    var gl = sv('g', { class:'dlegend' }, svg), lgTop = rightY;
     items.forEach(function(it, i){
-      var yy = rightY + i * lgH;
+      var yy = lgTop + i * lgH;
       sv('rect', { x:lx, y:yy, width:lgW, height:lgH, fill:COL[it[0]], stroke:INK, 'stroke-width':0.25 }, gl);
       svText(gl, lx + lgW / 2, yy + 3.05, it[1], { size:2.7, anchor:'middle' });
     });
     rightY += items.length * lgH + 2.5;
-    blocks.push({ x0:lx, x1:P.w - M, y0:y, y1:rightY });
+    blocks.push({ x0:lx, x1:P.w - M, y0:lgTop, y1:rightY });
   }
 
   // ---- sơ đồ ----
@@ -276,7 +299,9 @@ function buildDocSvg(forExport){
     docEdges(id, pos).forEach(function(e){
       edgeList.push(e);
       var xs = e.pts.map(function(q){ return q[0]; }), ys = e.pts.map(function(q){ return q[1]; });
-      items.push({ x0:Math.min.apply(null, xs), x1:Math.max.apply(null, xs), y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys) });
+      var ex0 = Math.min.apply(null, xs), ex1 = Math.max.apply(null, xs);
+      minX = Math.min(minX, ex0); maxX = Math.max(maxX, ex1);
+      items.push({ x0:ex0, x1:ex1, y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys) });
     });
   });
   var maxY = (L.maxRow + 1) * PITCH - DBOX.gy;
@@ -386,74 +411,93 @@ function buildDocSvg(forExport){
   return svg;
 }
 
-/* ---------- logo SVG người dùng dán vào ---------- */
-// Trả về { el: <svg> đã lọc, ratio: rộng/cao } hoặc null nếu không phải SVG. Loại bỏ script / sự kiện / foreignObject / href javascript:.
-// Fill/stroke khai báo qua <style> theo class được chuyển thành thuộc tính inline để svg2pdf in đúng (svg2pdf không đọc <style>).
-var SVG_ALLOW = { svg:1, g:1, path:1, rect:1, circle:1, ellipse:1, line:1, polyline:1, polygon:1, text:1, tspan:1, textPath:1, defs:1, symbol:1, use:1,
-                  clipPath:1, mask:1, linearGradient:1, radialGradient:1, stop:1, pattern:1, marker:1, title:1, desc:1, style:1 };
-// Thuộc tính được giữ trên logo SVG: không on*; href/xlink:href chỉ tham chiếu nội bộ "#id" (gradient, clipPath, use);
-// fill/stroke/stop-color/color theo DANH SÁCH GIÁ TRỊ CHO PHÉP (màu, none, currentColor, url(#id) nội bộ) — không phải cấm mẫu chuỗi;
-// giá trị khác không được chứa javascript:/data:/vbscript:, url() ra ngoài hay expression(). Giải mã escape CSS (\72 = r) và bỏ
-// khoảng trắng/ký tự điều khiển trước khi so khớp, vì CSS/URL parser đều làm vậy: "u\72l(" vẫn là url(.
-var SVG_PAINT_PROPS = /^(fill|stroke|stop-color|color|flood-color|lighting-color)$/i;
-var SVG_STYLE_PROPS = /^(fill|stroke|fill-opacity|stroke-opacity|stroke-width|opacity|stop-color|stop-opacity)$/;   // style="" -> thuộc tính
-function cssUnescape(v){
-  return String(v).replace(/\\([0-9a-f]{1,6})[ \t\n\r\f]?/gi, function(_, h){ return String.fromCodePoint(parseInt(h, 16)); }).replace(/\\([\s\S])/g, '$1');
+/* ---------- logo SVG người dùng dán vào ----------
+   Trên màn hình và khi in, logo là một ẢNH: <image href="data:image/svg+xml,…">. Trong chế độ ảnh trình duyệt tự cô lập SVG: không chạy
+   script / sự kiện, không tải gì từ ngoài, không đụng được vào trang; còn CSS, gradient, mask, lỗ rỗng… hiện đúng như bản gốc.
+   Riêng bản xuất PDF cần một bước làm phẳng (flattenLogo) vì svg2pdf tự đọc lại SVG và không hiểu hết CSS. */
+var LOGO_MAX = 200000;                                   // ký tự; dài hơn thì từ chối ngay lúc dán, vì mỗi thao tác đều chụp cả tài liệu cho Undo
+var XLINKNS = 'http://www.w3.org/1999/xlink';
+var UNIT_PX = { '':1, px:1, pt:96 / 72, pc:16, mm:96 / 25.4, cm:96 / 2.54, 'in':96 };
+function parseSvg(s){
+  try{
+    var d = new DOMParser().parseFromString(s, 'image/svg+xml'), r = d.documentElement;
+    return r && r.localName === 'svg' && r.namespaceURI === SVGNS && !d.querySelector('parsererror') ? r : null;
+  }catch(_){ return null; }
 }
-function svgAttrOk(name, value){
-  if (/^on/i.test(name)) return false;
-  var v = cssUnescape(value).replace(/[\s\u0000-\u001f]+/g, '').toLowerCase();
-  if (/(^|:)href$/i.test(name)) return /^#/.test(v);
-  if (SVG_PAINT_PROPS.test(name)) return /^(none|currentcolor|transparent|inherit|#[0-9a-f]{3,8}|rgba?\([\d.,%]+\)|hsla?\([\d.,%]+\)|[a-z]+|url\(#[\w.:-]+\)(none|currentcolor|#[0-9a-f]{3,8}|[a-z]+)?)$/.test(v);
-  return !/javascript:|vbscript:|data:|url\((?!#)|expression\(/.test(v);
-}
-// style="fill:...;stroke:..." trên phần tử: tách khai báo, gắn thành thuộc tính nếu qua svgAttrOk, rồi bỏ style (không giữ CSS thô)
-function inlineStyleAttr(el){
-  var st = el.getAttribute('style'); if (st == null) return;
-  st.split(';').forEach(function(kv){
-    var i = kv.indexOf(':'); if (i < 0) return;
-    var k = kv.slice(0, i).trim(), v = kv.slice(i + 1).trim();
-    if (SVG_STYLE_PROPS.test(k) && !el.hasAttribute(k) && svgAttrOk(k, v)) el.setAttribute(k, v);
-  });
-  el.removeAttribute('style');
-}
-function docLogoSvg(code){
-  var d;
-  try{ d = new DOMParser().parseFromString(String(code), 'image/svg+xml'); }catch(_){ return null; }
-  var root = d.documentElement;
-  if (!root || root.nodeName.toLowerCase() !== 'svg' || d.querySelector('parsererror')) return null;
-  var css = {};
-  Array.prototype.slice.call(root.querySelectorAll('style')).forEach(function(st){
-    (st.textContent || '').replace(/\.([\w-]+)\s*\{([^}]*)\}/g, function(_, cls, body){
-      var props = {};
-      body.split(';').forEach(function(kv){ var m = kv.split(':'); if (m.length === 2 && SVG_STYLE_PROPS.test(m[0].trim())) props[m[0].trim()] = m[1].trim(); });
-      css[cls] = props; return '';
-    });
-    st.remove();
-  });
-  // ALLOWLIST: chỉ giữ phần tử vẽ tĩnh trong namespace SVG; mọi thứ khác (script, foreignObject, a, image, animate/set, filter…) bị gỡ cả nhánh.
-  // Danh sách cấm cũ không đủ: URL parser bỏ tab/xuống dòng nên "java<tab>script:" vẫn là javascript:, <a> trong SVG kích hoạt được bằng Enter,
-  // <image href="https://…"> tải tài nguyên ngoài. Cả cây con của root đi qua đây; root xử lý riêng bên dưới.
-  Array.prototype.slice.call(root.querySelectorAll('*')).forEach(function(el){
-    if (!root.contains(el)) return;                              // đã bị gỡ theo cha
-    if (el.namespaceURI === SVGNS && el.localName === 'a'){      // <a> thường bọc cả hình: bóc vỏ, giữ con (con vẫn đi qua vòng lặp này)
-      while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
-      el.remove(); return;
-    }
-    if (el.namespaceURI !== SVGNS || !SVG_ALLOW[el.localName]){ el.remove(); return; }
-    inlineStyleAttr(el);
-    Array.prototype.slice.call(el.attributes).forEach(function(at){ if (!svgAttrOk(at.name, at.value)) el.removeAttribute(at.name); });
-    (el.getAttribute('class') || '').split(/\s+/).forEach(function(c){                 // fill/stroke từ <style> đi qua cùng bộ kiểm tra thuộc tính
-      var p = css[c]; if (p) Object.keys(p).forEach(function(k){ if (!el.hasAttribute(k) && svgAttrOk(k, p[k])) el.setAttribute(k, p[k]); });
-    });
-  });
+// { root, ratio: rộng / cao, url } hoặc null nếu không phải SVG có kích thước. Mã copy từ trang web hay thiếu khai báo xmlns: tự thêm.
+function parseLogo(code){
+  var s = String(code).trim(), tag = (/<svg[^>]*>/.exec(s) || [''])[0];
+  var root = parseSvg(s) || parseSvg(s.replace(/<svg(?=[\s>\/])/, '<svg' + (/\sxmlns\s*=/.test(tag) ? '' : ' xmlns="' + SVGNS + '"') + (/\sxmlns:xlink\s*=/.test(tag) ? '' : ' xmlns:xlink="' + XLINKNS + '"')));
+  if (!root) return null;
+  function len(k){ var m = /^\s*([\d.]+)\s*([a-z]*)/i.exec(root.getAttribute(k) || ''); return m ? parseFloat(m[1]) * (UNIT_PX[m[2].toLowerCase()] || 1) : NaN; }
   var vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-  var w = parseFloat(root.getAttribute('width')), h = parseFloat(root.getAttribute('height'));
-  if (vb.length !== 4 || vb.some(isNaN)){ if (!(w > 0 && h > 0)) return null; vb = [0, 0, w, h]; }
-  var el = document.importNode(root, true);
-  Array.prototype.slice.call(el.attributes).forEach(function(at){ if (!/^(xmlns|xmlns:xlink|viewBox|id)$/.test(at.name)) el.removeAttribute(at.name); });
-  el.setAttribute('viewBox', vb.join(' ')); el.setAttribute('preserveAspectRatio', 'xMinYMin meet'); el.setAttribute('class', 'dlogo');
-  return { el:el, ratio:vb[2] / vb[3] };
+  if (vb.length !== 4 || vb.some(isNaN) || !(vb[2] > 0 && vb[3] > 0)){
+    vb = [0, 0, len('width'), len('height')];
+    if (!(vb[2] > 0 && vb[3] > 0)) return null;
+  }
+  root.setAttribute('viewBox', vb.join(' '));            // kích thước do trang quyết định: tỉ lệ lấy từ viewBox, bỏ width/height riêng của logo
+  root.removeAttribute('width'); root.removeAttribute('height');
+  if (root.style){ root.style.removeProperty('width'); root.style.removeProperty('height'); }
+  try{ return { root:root, ratio:vb[2] / vb[3], url:svgUrl(root) }; }catch(_){ return null; }   // ký tự hỏng không mã hoá được
+}
+function svgUrl(root){ return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(root)); }
+var _logo = { code:null, val:null };                     // chỉ nhớ logo gần nhất: trang được dựng lại sau mỗi phím gõ
+function docLogo(code){
+  if (_logo.code !== code) _logo = { code:code, val:parseLogo(code) };
+  return _logo.val;
+}
+// Màn hình dùng lại đúng một phần tử <image> qua mọi lần dựng trang: ảnh không phải nạp lại nên không nháy khi gõ. PDF: bản làm phẳng.
+function logoImage(logo, forExport, box){
+  if (!forExport && !logo.el) logo.el = sv('image', { class:'dlogo', href:logo.url, preserveAspectRatio:'xMinYMin meet' });
+  var im = forExport ? sv('image', { href:svgUrl(flattenLogo(logo.root)), preserveAspectRatio:'xMinYMin meet' }) : logo.el;
+  Object.keys(box).forEach(function(k){ im.setAttribute(k, box[k]); });
+  return im;
+}
+// Bản logo cho svg2pdf: CSS (thẻ <style> và style="") được chính bộ phân tích CSS của trình duyệt đọc rồi ghi thành thuộc tính theo đúng
+// thứ tự ưu tiên; thứ không in được hoặc trỏ ra ngoài file (script, sự kiện, foreignObject, ảnh / use bên ngoài) bị bỏ.
+function flattenLogo(src){
+  var root = src.cloneNode(true), css = '', best = new Map();
+  function all(q){ return Array.prototype.slice.call(root.querySelectorAll(q)); }
+  function unwrap(el){ while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el); el.remove(); }
+  all('style').forEach(function(st){ css += st.textContent + '\n'; st.remove(); });
+  all('script,foreignObject,iframe,animate,animateTransform,animateMotion,set').forEach(function(el){ el.remove(); });
+  all('switch').forEach(function(el){ while (el.children.length > 1) el.lastElementChild.remove(); unwrap(el); });   // Illustrator bọc cả hình trong <switch>
+  all('a').forEach(unwrap);
+  all('image,use').forEach(function(el){
+    var h = el.getAttribute('href') || el.getAttributeNS(XLINKNS, 'href') || '';
+    if (!/^#/.test(h) && !(el.localName === 'image' && /^data:image\/(png|jpeg|jpg);/i.test(h))) el.remove();
+  });
+  var els = [root].concat(all('*'));
+  function put(el, style, w){                            // mỗi khai báo: trọng số lớn hơn thắng, bằng nhau thì cái sau thắng
+    var m = best.get(el); if (!m) best.set(el, m = {});
+    Array.prototype.forEach.call(style, function(k){
+      var ww = w + (style.getPropertyPriority(k) === 'important' ? 1e8 : 0);
+      if (/^[a-z]/.test(k) && (!m[k] || ww >= m[k].w)) m[k] = { w:ww, v:style.getPropertyValue(k) };
+    });
+  }
+  var rules = [];
+  if (css.trim()) try{ var sh = new CSSStyleSheet(); sh.replaceSync(css); rules = Array.prototype.slice.call(sh.cssRules); }catch(_){/* trình duyệt cũ: giữ thuộc tính sẵn có */}
+  rules.forEach(function(r){
+    if (!r.selectorText || !r.style) return;
+    r.selectorText.split(',').forEach(function(q){
+      var w = (q.match(/#[\w-]+/g) || []).length * 1e4 + (q.match(/\.[\w-]+|\[[^\]]*\]|:[\w-]+/g) || []).length * 100 + (q.match(/(^|[\s>+~])[a-z]/gi) || []).length;
+      els.forEach(function(el){ var hit = false; try{ hit = el.matches(q); }catch(_){/**/} if (hit) put(el, r.style, w); });
+    });
+  });
+  els.forEach(function(el){
+    if (el.style && el.style.length) put(el, el.style, 1e6);
+    el.removeAttribute('style');
+    Array.prototype.slice.call(el.attributes).forEach(function(at){       // sự kiện, và url() trỏ ra ngoài file (kể cả viết né bằng dấu gạch chéo ngược)
+      if (/^on/i.test(at.name) || (/\\|url\(/i.test(at.value) && !/^\s*url\(\s*["']?#/i.test(at.value))) el.removeAttribute(at.name);
+    });
+    var m = best.get(el) || {};
+    Object.keys(m).forEach(function(k){
+      var v = m[k].v.replace(/url\("(#[^"]*)"\)/g, 'url($1)');
+      if (/url\((?!#)/.test(v)) return;                  // tài nguyên ngoài file
+      el.setAttribute(k, k === 'transform' ? v.replace(/(-?[\d.]+)(px|deg)/g, '$1') : v);   // thuộc tính transform không có đơn vị
+    });
+  });
+  return root;
 }
 
 /* ---------- render màn hình + zoom mượt ---------- */
@@ -477,11 +521,18 @@ function applyDZoom(){
   if (svg){ svg.style.width = (P.w * PX_PER_MM * dzoom) + 'px'; svg.style.height = (docView.pageH * PX_PER_MM * dzoom) + 'px'; }
   var lbl = $('dzoomLbl'); if (lbl) lbl.textContent = Math.round(dzoom * 100) + '%';
 }
-function clampDZoom(z){ return Math.min(4, Math.max(0.15, z)); }
+function dFitScale(){                                    // tỉ lệ để cả trang nằm gọn trong khung nhìn
+  var w = $('docWrap'), P = docPageSize();
+  return Math.min((w.clientWidth - 2 * DOC_PAD - 4) / (P.w * PX_PER_MM), (w.clientHeight - 2 * DOC_PAD - 4) / (docView.pageH * PX_PER_MM));
+}
+function clampDZoom(z){                                  // 15%–400%; trang cao tự động dài hơn thế thì được thu tiếp tới mức vừa màn hình
+  var f = dFitScale();
+  return Math.min(4, Math.max(f > 0 ? Math.min(0.15, f) : 0.15, z));
+}
 function dZoomTo(z){ dzoomAnim = null; dzoom = clampDZoom(z); applyDZoom(); }
 function dZoomFit(){
-  var w = $('docWrap'), P = docPageSize();
-  dZoomTo(Math.min((w.clientWidth - 2 * DOC_PAD - 4) / (P.w * PX_PER_MM), (w.clientHeight - 2 * DOC_PAD - 4) / (docView.pageH * PX_PER_MM)));
+  var w = $('docWrap');
+  dZoomTo(dFitScale());
   w.scrollLeft = 0; w.scrollTop = 0;
 }
 // Zoom MƯỢT quanh điểm (ax,ay) của viewport #docWrap — cùng cơ chế với tab Sơ đồ (ease-out, lăn dồn dập chỉ nâng target)
@@ -536,13 +587,8 @@ function renderDPanel(){
     + '<div class="row"><button id="dbChild" class="primary">' + t('btnChild') + '</button><button id="dbSib">' + t('btnSib') + '</button></div>'
     + '<div class="row"><button id="dbL">◀</button><button id="dbR">▶</button><button id="dbDel" class="danger">' + t('btnDel') + '</button></div>';
   var fD = $('dfD'); fD.value = n.dept;
-  fD.oninput = function(){
-    mutate('e:' + sel + ':d', function(){
-      var s = fD.selectionStart, up = fD.value.toUpperCase();
-      if (up !== fD.value){ fD.value = up; try{ fD.setSelectionRange(s, s); }catch(_){/**/} }
-      n.dept = fD.value;
-    }, renderDoc);
-  };
+  fD.oninput = function(){ mutate('e:' + sel + ':d', function(){ n.dept = fD.value.toUpperCase(); }, renderDoc); };
+  upperOnBlur(fD);
   var fC = $('dfC'); fC.value = n.title;
   fC.oninput = function(){ mutate('e:' + sel + ':c', function(){ n.title = fC.value; }, renderDoc); };
   var fLv = $('dfLv'); fLv.checked = !n.hideLv;
@@ -584,8 +630,10 @@ function renderDPage(){
     + '<div class="row2"><div><label>' + t('lblFont') + '</label>' + sel1('dpFont', [['app', t('fontApp')], ['arial', 'Arial'], ['times', 'Times New Roman']], doc.font) + '</div>'
     + '<div><label>' + t('lblScheme') + '</label>' + sel1('dpScheme', [['classic', t('schemeClassic')], ['pastel', t('schemePastel')]], doc.scheme) + '</div></div>'
     + (doc.font === 'app' ? '' : '<div class="hint" style="margin-top:4px">' + t('fontHint') + '</div>')
+    + '<label>' + t('lblDocLang') + '</label>' + sel1('dpLang', [['vi', 'Tiếng Việt'], ['en', 'English']], doc.lang)
     + '<label>' + t('lblHeader') + '</label><input id="dpHeader" autocomplete="off" placeholder="' + t('phHeader') + '">'
     + '<label>' + t('lblLogo') + '</label><textarea id="dpLogo" rows="3" spellcheck="false" placeholder="' + xesc(t('phLogo')) + '"></textarea>'
+    + (doc.logo && !docLogo(doc.logo) ? '<div class="hint warn">' + t('logoBadSaved') + '</div>' : '')
     + '<div class="hint">' + t('logoHint') + '</div>'
     + '<label>' + t('docCodeH') + '</label>'
     + codeFields.map(function(f){ return '<input id="dpc_' + f[0] + '" autocomplete="off" placeholder="' + t(f[1]) + '" style="margin-bottom:5px">'; }).join('')
@@ -597,12 +645,14 @@ function renderDPage(){
   $('dpOrient').onchange = function(){ docSet('orient', function(){ doc.orient = $('dpOrient').value; }); };
   $('dpFont').onchange   = function(){ docSet('font',   function(){ doc.font   = $('dpFont').value;   }); };
   $('dpScheme').onchange = function(){ docSet('scheme', function(){ doc.scheme = $('dpScheme').value; }); };
+  $('dpLang').onchange   = function(){ docSet('lang',   function(){ doc.lang   = $('dpLang').value;   }); };
   var ah = $('dpAutoH'); ah.checked = !!doc.autoH;
   ah.onchange = function(){ docSet('autoH', function(){ doc.autoH = ah.checked; }); };
   var lg = $('dpLogo'); lg.value = doc.logo;
   lg.oninput = function(){                                  // dán vào là hiện ngay, không cần rời ô
     var v = lg.value.trim();
-    if (v && !docLogoSvg(v)){ msg(t('logoBad')); return; }
+    if (v.length > LOGO_MAX){ msg(tf('logoBig', { n:v.length.toLocaleString(), max:LOGO_MAX.toLocaleString() })); return; }
+    if (v && !docLogo(v)){ msg(t('logoBad')); return; }
     docSet('logo', function(){ doc.logo = v; });
   };
   var h = $('dpHeader'); h.value = doc.header;
@@ -641,13 +691,25 @@ function renderDNotes(){
 }
 
 /* ---------- kéo box lên/xuống đổi hàng (đường kẻ hàng hướng dẫn hiện trong lúc kéo) ---------- */
+var rowDragNow = null;                                   // lượt kéo đang giữ chuột
 function startRowDrag(id, e){
   var svg = $('docPage').firstChild, r = svg.getBoundingClientRect();
-  return { id:id, y0:e.clientY, top:r.top, base:docView.rowBase.get(id), shift0:nodes.get(id).rowShift || 0, moved:false };
+  rowDragNow = { id:id, y0:e.clientY, top:r.top, base:docView.rowBase.get(id), shift0:nodes.get(id).rowShift || 0, moved:false, dead:false };
+  return rowDragNow;
+}
+// Ctrl+Z trong lúc giữ chuột: lượt kéo chết ngay (box đang giữ có thể không còn sau Undo). true = đã kéo đi, chỉ cần huỷ lượt kéo là đủ
+function abortRowDrag(){
+  var d = rowDragNow;
+  if (!d) return false;
+  d.dead = true; rowDragNow = null;
+  if (!d.moved) return false;
+  docRowDrag = null; renderDoc();
+  return true;
 }
 // Kéo là một GESTURE: trong lúc kéo chỉ đổi vị trí xem trước trong view-state (docRowDrag.shift) và vẽ lại; document KHÔNG đổi.
 // Thả chuột -> đúng MỘT mutate ghi rowShift (một bước Undo, dirty, cảnh báo chưa lưu); thả về chỗ cũ -> không ghi gì; huỷ -> bỏ xem trước.
 function moveRowDrag(d, e){
+  if (d.dead) return;
   if (!d.moved){ if (Math.abs(e.clientY - d.y0) < 6) return; d.moved = true; docRowDrag = { id:d.id, shift:d.shift0 }; renderDoc(); }
   var mm = (e.clientY - d.top) / (PX_PER_MM * dzoom);                 // toạ độ trang (mm)
   var chartY = (mm - docView.ty) / docView.scale;                     // toạ độ sơ đồ
@@ -656,33 +718,33 @@ function moveRowDrag(d, e){
   if (shift !== docRowDrag.shift){ docRowDrag.shift = shift; renderDoc(); }
 }
 function endRowDrag(d){
-  if (!d.moved) return;
+  rowDragNow = null;
+  if (!d.moved || d.dead) return;
   var shift = docRowDrag.shift; docRowDrag = null;
   if (shift !== d.shift0) mutate(null, function(){ nodes.get(d.id).rowShift = shift; }, function(){ renderDoc(); renderDPanel(); });
   else renderDoc();                                                  // về chỗ cũ: chỉ xoá đường kẻ hàng
 }
 function cancelRowDrag(d){                                           // pointercancel: bỏ xem trước, document nguyên vẹn
-  if (!d.moved) return;
+  rowDragNow = null;
+  if (!d.moved || d.dead) return;
   docRowDrag = null; renderDoc();
 }
 
 /* ---------- in / PDF ---------- */
-function docPrint(){
-  var P = docPageSize();
-  $('printPage').textContent = '@page{size:' + P.w + 'mm ' + docView.pageH + 'mm;margin:0}';
-  window.print();
-}
-var _pdfLibs = null, _pdfFonts = {}, _localFonts = {};
+function docPrint(){ setPrintPage(); window.print(); }     // khổ giấy: setPrintPage() ở 12-wiring (dùng chung với Ctrl+P)
+var _pdfLibs = null, _pdfFonts = {}, _localFonts = {}, _pdfFaces = {};
+function netErr(what){ var e = new Error('không tải được ' + what); e.net = true; return e; }   // lỗi mạng: báo riêng, bấm lại là thử lại
 var PDF_FONT_FILES = { DocSans:'LiberationSans', DocSerif:'LiberationSerif' };
 var PDF_STYLES = [['Regular', 'normal'], ['Bold', 'bold'], ['Italic', 'italic'], ['BoldItalic', 'bolditalic']];
 function loadScript(src){
   return new Promise(function(res, rej){
-    var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function(){ rej(new Error(src)); };
+    var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function(){ s.remove(); rej(netErr(src)); };
     document.head.appendChild(s);
   });
 }
 function loadPdfLibs(){
-  if (!_pdfLibs) _pdfLibs = loadScript('js/vendor/jspdf.umd.min.js').then(function(){ return loadScript('js/vendor/svg2pdf.umd.min.js'); });
+  if (!_pdfLibs) _pdfLibs = loadScript('js/vendor/jspdf.umd.min.js').then(function(){ return loadScript('js/vendor/svg2pdf.umd.min.js'); })
+    .catch(function(e){ _pdfLibs = null; throw e; });               // hỏng thì không nhớ: lần bấm sau tải lại
   return _pdfLibs;
 }
 function bufToB64(buf){
@@ -694,10 +756,26 @@ function bufToB64(buf){
 function loadPdfFont(famName){
   if (!_pdfFonts[famName]) _pdfFonts[famName] = Promise.all(PDF_STYLES.map(function(st){
     var file = PDF_FONT_FILES[famName] + '-' + st[0] + '.ttf';
-    return fetch('fonts/' + file).then(function(r){ if (!r.ok) throw new Error(file); return r.arrayBuffer(); })
-      .then(function(buf){ return { file:file, style:st[1], b64:bufToB64(buf) }; });
-  }));
+    return fetch('fonts/' + file).then(function(r){ if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .catch(function(){ throw netErr(file); })
+      .then(function(buf){ return { file:file, style:st[1], buf:buf, b64:bufToB64(buf) }; });
+  })).catch(function(e){ delete _pdfFonts[famName]; throw e; });
   return _pdfFonts[famName];
+}
+// Đăng ký đúng file font sắp nhúng với trình duyệt dưới bí danh dùng trong svg xuất ("DocSans" / "DocSerif"), TRƯỚC khi đo và dựng trang.
+// Không có bước này trình duyệt không biết bí danh, tự thay bằng font khác hẹp hơn: ngắt dòng, co chữ và canh giữa trong PDF đều sai.
+function registerPdfFaces(alias, fonts){
+  if (typeof FontFace !== 'function' || !document.fonts) return Promise.resolve();
+  var cur = _pdfFaces[alias];
+  if (cur && cur.fonts === fonts) return Promise.resolve();
+  return Promise.all(fonts.map(function(f){
+    return new FontFace(alias, f.buf, { weight:/bold/.test(f.style) ? '700' : '400', style:/italic/.test(f.style) ? 'italic' : 'normal' }).load();
+  })).then(function(faces){
+    if (cur) cur.faces.forEach(function(x){ document.fonts.delete(x); });      // cùng bí danh, font khác (Arial thật thay cho Liberation hoặc ngược lại)
+    faces.forEach(function(x){ document.fonts.add(x); });
+    _pdfFaces[alias] = { fonts:fonts, faces:faces };
+    _mctx = null;                                                 // canvas đo chữ nhớ font theo tên: lấy canvas mới
+  });
 }
 // Font thật đang hiện trên màn hình (Arial / Times New Roman) lấy từ máy người dùng qua Local Font Access API (Chrome/Edge desktop,
 // hỏi quyền một lần; phải gọi ngay trong cú bấm). Không có API / từ chối / thiếu một trong 4 kiểu / hộp xin quyền không được trả lời
@@ -713,7 +791,7 @@ function loadLocalFont(family){
         return f.blob().then(function(bl){ return bl.arrayBuffer(); }).then(function(buf){
           var tag = new DataView(buf).getUint32(0);             // jsPDF chỉ đọc TrueType (glyf): 0x00010000 hoặc 'true'; OTF/CFF ('OTTO'), TTC ('ttcf') -> Liberation
           if (tag !== 0x00010000 && tag !== 0x74727565) throw new Error('not TrueType: ' + f.postscriptName);
-          return { file:f.postscriptName + '.ttf', style:LOCAL_STYLES[i][1], b64:bufToB64(buf) };
+          return { file:f.postscriptName + '.ttf', style:LOCAL_STYLES[i][1], buf:buf, b64:bufToB64(buf) };
         });
       }));
     }),
@@ -722,12 +800,14 @@ function loadLocalFont(family){
   return _localFonts[family];
 }
 function docPdf(){
-  var F = docFont(), P = docPageSize(), b = $('bPdf'), local = null;
+  var F = docFont(), b = $('bPdf'), local = null;
   b.disabled = true; b.classList.add('busy');                     // ba chấm chạy trên nút trong lúc nạp font / dựng PDF
   msg(t('msgPdfLoading'));
   var fontsP = loadLocalFont(F.local).then(function(lf){ local = lf; return lf || loadPdfFont(F.pdf); });   // hỏi font máy trước khi chờ thư viện (còn user activation)
-  function render(fonts){                                        // dựng PDF với bộ font đã cho; font đăng ký dưới bí danh F.pdf mà svg xuất đang dùng
-    var svg = buildDocSvg(true), PH = docView.pageH;             // dựng trước để biết chiều cao trang thực tế (autoH)
+  function render(fonts){ return registerPdfFaces(F.pdf, fonts).then(function(){ return draw(fonts); }); }
+  function draw(fonts){                                          // dựng PDF với bộ font đã cho; font đăng ký dưới bí danh F.pdf mà svg xuất đang dùng
+    var view = docView, P = docPageSize(), svg = buildDocSvg(true, F), PH = docView.pageH;   // dựng trước để biết chiều cao trang thực tế (autoH)
+    docView = view;                                              // kích thước đo cho PDF không thay kích thước của trang đang hiện trên màn hình
     var pdf = new window.jspdf.jsPDF({ orientation:P.w > PH ? 'landscape' : 'portrait', unit:'mm', format:[P.w, PH] });
     fonts.forEach(function(f){ pdf.addFileToVFS(f.file, f.b64); pdf.addFont(f.file, F.pdf, f.style); });
     svg.setAttribute('width', P.w + 'mm'); svg.setAttribute('height', PH + 'mm');
@@ -742,6 +822,8 @@ function docPdf(){
       pdf.save((doc.header.trim() || 'org-chart') + '.pdf');
       msg(local ? tf('msgPdfDoneLocal', { f:F.local }) : F.local ? tf('msgPdfDoneSubst', { f:F.local }) : t('msgPdfDone'));
     })
-    .catch(function(e){ console.error(e); msg(t('msgPdfFail')); })
+    .catch(function(e){                                           // mở thẳng index.html từ máy (file:) thì trình duyệt không cho đọc file font
+      console.error(e); msg(t(!(e && e.net) ? 'msgPdfFail' : location.protocol === 'file:' ? 'msgPdfFile' : 'msgPdfNet'));
+    })
     .then(function(){ b.disabled = false; b.classList.remove('busy'); });
 }
