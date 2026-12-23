@@ -81,10 +81,10 @@ const c4 = await ev(() => {
   const gone = !roleBoxes.some(r => r.id === rid) && usageCount(rid) === 0;
   undo();
   const back = roleBoxes.some(r => r.id === rid) && usageCount(rid) === 2 && nodes.has(b);
-  return { usedBefore, toast, gone, back, expected: tf('msgRolesPruned', { n: 1, c: 2 }) };
+  return { usedBefore, toast, gone, back, expected: tf('delRoles', { n: 1, c: 2 }) };
 });
 check('#4 role box + 2 cells pruned on node delete', c4.usedBefore === 2 && c4.gone, JSON.stringify(c4));
-check('#4 toast reports 1 box / 2 cells', c4.toast === c4.expected, c4.toast);
+check('#4 toast reports 1 box / 2 cells', c4.toast.includes(c4.expected), c4.toast);
 check('#4 undo restores box, cells and node', c4.back);
 
 // ---------- #5 execCommand returning false → blocked toast, not "copied" ----------

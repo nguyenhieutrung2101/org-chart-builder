@@ -170,6 +170,12 @@ function renderGroups(){
   fcGroups.forEach(function(g){ tb.appendChild(groupRow(g)); });
   applyGrpFilter();
 }
+// Dòng vừa thêm phải nhìn thấy được: bỏ lọc nếu đang lọc, cuộn tới dòng đó, đặt con trỏ vào ô đầu
+function revealRow(bodyId, filterId, applyFilter){
+  var f = $(filterId), tr = $(bodyId).lastElementChild, inp = tr && tr.querySelector('input');
+  if (f.value){ f.value = ''; applyFilter(); }
+  if (inp){ inp.focus({ preventScroll:true }); tr.scrollIntoView({ block:'nearest' }); }
+}
 function addGroup(){
   var g = { id:'g' + (gseq++), code:'', name:'', cbqlns:null, byCig:false };   // cùng hình dạng với applyState/mergeGroupRows
   mutate(null, function(){ fcGroups.push(g); }, function(){
@@ -177,6 +183,7 @@ function addGroup(){
     $('grpTbody').appendChild(groupRow(g));                    // append 1 hàng, không đập cả bảng
     updateGroupCounts();
     renderFlowResult();
+    revealRow('grpTbody', 'grpFilter', applyGrpFilter);
   });
 }
 function delGroup(g, rowEl){
@@ -194,12 +201,12 @@ function delGroup(g, rowEl){
   });
 }
 function applyGrpFilter(){
-  var qy = ($('grpFilter').value || '').toLowerCase();
+  var qy = normKey($('grpFilter').value);
   var byId = new Map(fcGroups.map(function(g){ return [g.id, g]; }));
   document.querySelectorAll('#grpTbody tr[data-gid]').forEach(function(tr){
     var g = byId.get(tr.dataset.gid);
     if (!g) return;
-    var hay = ((g.code || '') + ' ' + (g.name || '')).toLowerCase();
+    var hay = normKey(g.code + ' ' + g.name);
     tr.style.display = (!qy || hay.indexOf(qy) >= 0) ? '' : 'none';
   });
 }
@@ -253,19 +260,18 @@ function addFc(){
   mutate(null, function(){ fcs.push(f); }, function(){
     $('fcTbody').appendChild(fcRow(f));                        // append 1 dòng
     updateGroupCounts();
-    applyFcFilter();
     renderFlowResult();
+    revealRow('fcTbody', 'fcFilter', applyFcFilter);
   });
 }
 function applyFcFilter(){
-  var qy = ($('fcFilter').value || '').toLowerCase();
-  var gname = {};
-  fcGroups.forEach(function(g){ gname[g.id] = (g.name||'').toLowerCase(); });
+  var qy = normKey($('fcFilter').value);
+  var grp = new Map(fcGroups.map(function(g){ return [g.id, g.code + ' ' + g.name]; }));   // tìm được theo cả mã lẫn tên nhóm
   var byId = new Map(fcs.map(function(f){ return [f.id, f]; }));
   document.querySelectorAll('#fcTbody tr').forEach(function(tr){
     var f = byId.get(tr.dataset.fcid);
     if (!f) return;
-    var hay = (f.code + ' ' + f.name + ' ' + (f.groupId ? (gname[f.groupId]||'') : '')).toLowerCase();
+    var hay = qy && normKey(f.code + ' ' + f.name + ' ' + (grp.get(f.groupId) || ''));
     tr.style.display = (!qy || hay.indexOf(qy) >= 0) ? '' : 'none';
   });
 }
@@ -315,7 +321,9 @@ function guessHeaderBox(taId, ckId){
 }
 function headerChoice(ckId){ var ck = $(ckId); return ck && ck.dataset.touched ? ck.checked : undefined; }
 function unguard(c){ return /^'\s*[=+\-@]/.test(c) ? c.slice(1) : c; }   // nghịch đảo của q(): ' (+ khoảng trắng) + ký tự công thức -> bỏ dấu nháy
-function normKey(v){ return String(v || '').trim().toLowerCase(); }
+// Khoá so khớp cho chữ dán từ Excel và ô lọc: cùng một chữ thì ra cùng một khoá, dù dấu gõ liền hay tách rời (Excel / tên file trên macOS),
+// có dấu cách cứng, khoảng trắng thừa hay ký tự vô hình, viết hoa hay thường.
+function normKey(v){ return String(v == null ? '' : v).normalize('NFC').replace(/[\u200B-\u200D\u2060\u00AD]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 // key chuẩn hoá -> MẢNG mục trùng key. Chỉ tự gán khi đúng một mục; trùng thì để trống và báo — không còn "mục sau đè mục trước"
 // (cùng một người kiêm nhiệm hai box ★, hai nhóm cùng tên: gán nhầm người duyệt mà không ai biết nguy hiểm hơn để trống).
 // Map chứ không phải object: tên "constructor" / "__proto__" từ Excel không được đụng thuộc tính kế thừa.
@@ -324,19 +332,27 @@ function multiIndex(list, keyFn){
   list.forEach(function(x){ var k = normKey(keyFn(x)); if (k){ if (!m.has(k)) m.set(k, []); m.get(k).push(x); } });
   return m;
 }
+// Nhóm CHƯA CÓ MÃ và là nhóm duy nhất mang tên đó: khi file Excel cho biết mã của tên này thì chính nhóm ấy nhận mã, không tạo nhóm thứ hai.
+// Nhóm đã có mã khác thì không: cùng tên khác mã là hai nhóm.
+function adoptCode(byCode, byName, name, code){
+  var h = (byName.get(normKey(name)) || []).filter(function(g){ return !normKey(g.code); });
+  if (!normKey(name) || h.length !== 1) return null;
+  h[0].code = code; byCode.set(normKey(code), [h[0]]);
+  return h[0];
+}
 // Gộp dòng FCG (Mã ⇥ Tên ⇥ Tên người CBQLNS) vào fcGroups. Trùng mã -> cập nhật dòng cũ; CBQLNS khớp tên người của box ★,
 // chỉ gán khi duy nhất. Tên không khớp: dòng mới -> để trống, dòng cập nhật -> giữ người cũ; ghi chú nói đúng điều đã xảy ra.
 // Trả về { added, updated, notes[] } — notes = dòng cần người xem lại.
 function mergeGroupRows(rows){
   var st = { added:0, updated:0, notes:[] };
   var starByPerson = multiIndex(starredNodes(), function(n){ return n.person; });
-  var byCode = multiIndex(fcGroups, function(g){ return g.code; });
+  var byCode = multiIndex(fcGroups, function(g){ return g.code; }), byName = multiIndex(fcGroups, function(g){ return g.name; });
   rows.forEach(function(c){
     var code = c[0] || '', name = c[1] || '', person = c[2] || '';
     if (!code && !name) return;
     var ex = code ? (byCode.get(normKey(code)) || []) : [];
     if (ex.length > 1){ st.notes.push(tf('impAmbCode', { code:code, n:ex.length })); return; }
-    var g = ex[0] || null, cb = null, why = '';
+    var g = ex[0] || (code ? adoptCode(byCode, byName, name, code) : null), cb = null, why = '';
     if (person){
       var hits = starByPerson.get(normKey(person)) || [];
       if (hits.length === 1) cb = hits[0].id;
@@ -356,28 +372,48 @@ function mergeGroupRows(rows){
   });
   return st;
 }
-// Gộp dòng FC (Mã ⇥ Tên ⇥ Tên nhóm ⇥ [Mã nhóm]) vào fcs. Nhóm tìm theo MÃ trước (cột 4, rồi cột 3), không có thì theo tên,
-// chỉ gán khi duy nhất; chưa có thì tạo; trùng -> FC để không nhóm và báo. Trả về { added, groups, notes[] }.
+// Gộp dòng FC (Mã ⇥ Tên ⇥ Tên nhóm ⇥ [Mã nhóm]) vào fcs. Mã FC là danh tính của dòng: mã đã có -> cập nhật dòng cũ (ô để trống giữ giá trị cũ),
+// nên dán lại cả danh sách không nhân đôi. Nhóm: có mã thì chỉ tìm theo MÃ (mã lạ = nhóm mới, không rơi vào nhóm khác trùng tên); không có mã thì
+// ô tên nhóm được thử như mã rồi như tên. Chỉ gán khi duy nhất, chưa có thì tạo; trùng nhiều -> không gán và ghi chú.
+// Trả về { added, updated, moved (số FC đổi nhóm), groups (nhóm mới), notes[] }.
 function mergeFcRows(rows){
-  var st = { added:0, groups:0, notes:[] };
+  var st = { added:0, updated:0, moved:0, groups:0, notes:[] };
   var byCode = multiIndex(fcGroups, function(g){ return g.code; }), byName = multiIndex(fcGroups, function(g){ return g.name; });
-  function hits(ref){ var k = normKey(ref); if (!k) return []; var h = byCode.get(k) || []; return h.length ? h : (byName.get(k) || []); }
+  var fcByCode = multiIndex(fcs, function(f){ return f.code; }), fcNames = new Set(fcs.map(function(f){ return normKey(f.name); }));
+  var pasted = new Map();                                    // mã FC -> nhóm đã ghi trong chính lần dán này
+  function newGroup(name, code){
+    var g = { id:'g'+(gseq++), code:code, name:name || code, cbqlns:null, byCig:false };
+    fcGroups.push(g); st.groups++;
+    if (code) byCode.set(normKey(code), [g]);
+    var k = normKey(g.name); if (k) byName.set(k, (byName.get(k) || []).concat(g));
+    return g;
+  }
+  function findGroup(gName, gCode){                           // -> nhóm; số nhóm trùng khi không quyết được; null khi dòng không ghi nhóm
+    var h;
+    if (gCode) h = byCode.get(normKey(gCode)) || [adoptCode(byCode, byName, gName, gCode) || newGroup(gName, gCode)];
+    else if (gName) h = byCode.get(normKey(gName)) || byName.get(normKey(gName)) || [newGroup(gName, '')];
+    return !h ? null : h.length === 1 ? h[0] : h.length;
+  }
+  function label(id){ var g = fcGroups.find(function(x){ return x.id === id; }); return g ? g.code || g.name || t('groupUnnamed') : t('optNoGroup'); }
   rows.forEach(function(c){
-    var code = c[0] || '', name = c[1] || '', gName = c[2] || '', gCode = c[3] || '';
+    var code = c[0] || '', name = c[1] || '', gName = c[2] || '', gCode = c[3] || '', key = normKey(code);
     if (!code && !name) return;
-    var h = gCode ? hits(gCode) : [];
-    if (!h.length && gName) h = hits(gName);
-    var g = null;
-    if (h.length === 1) g = h[0];
-    else if (h.length > 1) st.notes.push(tf('impAmbGrp', { name:gCode || gName, n:h.length }));
-    else if (gName || gCode){
-      g = { id:'g'+(gseq++), code:gCode, name:gName || gCode, cbqlns:null, byCig:false };
-      fcGroups.push(g); st.groups++;
-      if (gCode) byCode.set(normKey(gCode), [g]);
-      if (gName) byName.set(normKey(gName), [g]);
+    var ex = key ? fcByCode.get(key) || [] : [];
+    if (ex.length > 1){ st.notes.push(tf('impAmbFc', { code:code, n:ex.length })); return; }
+    var f = ex[0], g = findGroup(gName, gCode), amb = typeof g === 'number' ? g : 0, gid = g && !amb ? g.id : null;
+    if (amb) st.notes.push(tf('impAmbGrp', { name:gCode || gName, n:amb }) + (f && f.groupId ? tf('impGrpKept', { cur:label(f.groupId) }) : t('impNoGrp')));
+    if (f){
+      if (gid && pasted.get(key) && pasted.get(key) !== gid) st.notes.push(tf('impTwiceFc', { code:code, a:label(pasted.get(key)), b:label(gid) }));
+      if (gid && f.groupId && f.groupId !== gid && !pasted.has(key)) st.moved++;
+      if (!pasted.has(key)) st.updated++;
+      f.name = name || f.name; f.groupId = gid || f.groupId;
+    } else {
+      if (!key && fcNames.has(normKey(name))) st.notes.push(tf('impNoFcCode', { name:name }));   // không có mã thì không biết có phải cùng một FC
+      f = { id:'f'+(fseq++), code:code, name:name, groupId:gid };
+      fcs.push(f); fcNames.add(normKey(name)); st.added++;
+      if (key) fcByCode.set(key, [f]);
     }
-    fcs.push({ id:'f'+(fseq++), code:code, name:name, groupId: g ? g.id : null });
-    st.added++;
+    if (key) pasted.set(key, gid || pasted.get(key) || null);
   });
   return st;
 }
@@ -401,7 +437,8 @@ function importPaste(txt){
   try { rows = parsePaste(txt, headerChoice('pasteHdr')); } catch(e){ msg(e.message); return; }
   if (!rows.length){ msg(t('msgNothingImport')); return; }
   var st = mutate(null, function(){ return mergeFcRows(rows); });
-  finishPaste('pasteTa', 'pasteBox', 'pasteNotes', st, tf('msgImported', { n: st.added }) + (st.groups ? tf('msgImportedGroups', { g: st.groups }) : ''));
+  finishPaste('pasteTa', 'pasteBox', 'pasteNotes', st, tf('msgImported', { n: st.added, u: st.updated })
+    + (st.moved ? tf('msgImportedMoved', { m: st.moved }) : '') + (st.groups ? tf('msgImportedGroups', { g: st.groups }) : ''));
 }
 // TSV của hai bảng nhập liệu cho nút Copy — cùng cột với định dạng dán, nên copy ở app này rồi dán lại vẫn khớp đúng nhóm (theo mã)
 function groupsTsv(){
@@ -476,16 +513,20 @@ function flowBlocks(){
 // Bộ lọc (#resFilter) chọn DỮ LIỆU trước khi dựng DOM, và chỉ dựng tối đa RES_ROW_CAP dòng (xem theo FC × tách CIG với 2.000 FC
 // có thể tới 30.000 dòng / 216.000 ô); vượt thì có dòng nhắc lọc. Copy bảng luồng (flowTsv) vẫn xuất toàn bộ, không phụ thuộc màn hình.
 var RES_ROW_CAP = 2500;
+// Kết quả đang tính theo bộ luật nào — hiện trên đầu bảng, trong bản in và trong bản copy sang Excel
+function resModeText(){ return t('resModeLbl') + ' ' + t(ruleMode === 'vline' ? 'modeVline' : 'modeFlow'); }
 function renderFlowResult(animate){
   var host = $('flowResult'); host.innerHTML = '';
-  var stagger = !!animate, ri = 0;
+  var stagger = !!animate, ri = 0, raw = String(($('resFilter') || {}).value || '').trim();
+  $('resMode').textContent = resModeText();
+  $('resFltInfo').textContent = raw ? tf('resFltInfo', { q: raw }) : '';            // chỉ hiện trên bản in: nói rõ bảng đang lọc
   if (!fcs.length && !fcGroups.length){
     host.innerHTML = '<div class="hint">' + t('flowEmptyHint') + '</div>';
     return;
   }
   var cols = COLS, order = RESULT_ORDER, colors = FLOW_COLORS;
-  var qy = String(($('resFilter') || {}).value || '').trim().toLowerCase();
-  var blocks = flowBlocks().filter(function(b){ return !qy || b.head.toLowerCase().indexOf(qy) >= 0; });
+  var qy = normKey(raw);
+  var blocks = flowBlocks().filter(function(b){ return !qy || normKey(b.head).indexOf(qy) >= 0; });
   var capBlocks = Math.max(1, Math.floor(RES_ROW_CAP / order.length)), shown = blocks.slice(0, capBlocks);
 
   var sc = document.createElement('div'); sc.className = 'scrollTbl resScroll';   // header freeze khi cuộn
@@ -499,14 +540,15 @@ function renderFlowResult(animate){
   cols.forEach(function(){ var c = document.createElement('col'); c.style.width = stepW; cg.appendChild(c); });
   tb.appendChild(cg);
 
-  var tr = document.createElement('tr');
+  var thead = document.createElement('thead'), tr = document.createElement('tr');           // thead: lặp lại trên mỗi trang in
   [ flowViewByFc ? t('colFundCenter') : t('colGroupFc'), t('colFlow') ]
     .concat(cols.map(colLabel)).forEach(function(h){
       var th = document.createElement('th'); th.textContent = h; tr.appendChild(th);
     });
-  tb.appendChild(tr);
+  thead.appendChild(tr); tb.appendChild(thead);
 
   shown.forEach(function(b, bi){
+    var body = document.createElement('tbody');                                               // mỗi nhóm / FC một tbody: bản in không cắt đôi một khối
     order.forEach(function(flow, idx){
       var trr = document.createElement('tr');
       if (stagger && ri < 30){ trr.className = 'rise'; trr.style.animationDelay = (ri * 20) + 'ms'; }
@@ -530,15 +572,17 @@ function renderFlowResult(animate){
         if (txt === '—') td.className = 'dash';
         trr.appendChild(td);
       });
-      tb.appendChild(trr);
+      body.appendChild(trr);
     });
+    tb.appendChild(body);
   });
 
+  var tail = document.createElement('tbody');
   if (blocks.length > shown.length){
     var trC = document.createElement('tr'), tdC = document.createElement('td');
     tdC.colSpan = cols.length + 2; tdC.className = 'dash'; tdC.id = 'resCap';
     tdC.textContent = tf('resCapNote', { n: shown.length * order.length, total: blocks.length * order.length });
-    trC.appendChild(tdC); tb.appendChild(trC);
+    trC.appendChild(tdC); tail.appendChild(trC);
   }
   // Ở chế độ gộp nhóm: FC chưa gán nhóm được liệt kê 1 dòng nhắc (không tính được luồng)
   if (!flowViewByFc){
@@ -550,13 +594,14 @@ function renderFlowResult(animate){
       tdU.textContent = t('unassignedRow')
         + un.map(function(f){ return f.code || t('noCode'); }).join(', ');
       tdU.className = 'dash';
-      trU.appendChild(tdU); tb.appendChild(trU);
+      trU.appendChild(tdU); tail.appendChild(trU);
     }
   }
+  if (tail.childNodes.length) tb.appendChild(tail);
   sc.appendChild(tb); host.appendChild(sc);
 }
 function flowTsv(){
-  var lines = [ [ flowViewByFc ? t('colFundCenter') : t('colGroupFc'), t('colFlow') ]
+  var lines = [ [ (flowViewByFc ? t('colFundCenter') : t('colGroupFc')) + ' · ' + resModeText(), t('colFlow') ]
     .concat(COLS.map(colLabel)).map(q).join('\t') ];
   flowBlocks().forEach(function(b){
     RESULT_ORDER.forEach(function(flow){

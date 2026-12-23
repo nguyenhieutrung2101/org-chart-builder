@@ -1,6 +1,7 @@
 // Logic thuần trong Node (không trình duyệt): mốc Save/dirty, mutate(), applyState nghiêm ngặt, dán Excel chỉ gán khi duy nhất,
-// copy -> dán lại bằng chính app, layout, engine luồng, checkInvariants + FUZZ 400 thao tác ngẫu nhiên (có seed).
+// copy -> dán lại bằng chính app, layout, engine luồng, checkInvariants + FUZZ 5 × 2.000 thao tác ngẫu nhiên (có seed).
 import { loadApp, rng } from './_node.mjs';
+import { runFuzz } from './_fuzz.mjs';
 import { finish } from './_browser.mjs';
 const R = []; const check = (n, ok, x) => R.push((ok ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  → ' + x : ''));
 const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x);
@@ -278,19 +279,6 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
     back.same && !back.dirty && back.h === h0 && back.drag === null && cancelled.mid3 === rowC + 2 && cancelled.same && !cancelled.dirty && cancelled.h === h0 && cancelled.drag === null && cancelled.row === rowC && untouched.same && !untouched.dirty && untouched.h === h0, JSON.stringify({ back, cancelled, untouched }));
 }
 
-// ---------- Review 4 / R4: svgAttrOk giải mã escape CSS; fill/stroke chỉ nhận danh sách giá trị cho phép ----------
-{
-  const A = loadApp();
-  const ok = (n, v) => A.svgAttrOk(n, v);
-  const rejected = ['u\\72l(//x)', 'u\\00072l(//x)', 'u\\72 l(//x)', 'url(//x)', 'url(http://x)', 'url("//x")', '\\75rl(#g) url(//x)', 'url(#g)url(//x)', 'expression(1)', 'javascript:1', 'u\\72l(#g)x;'];
-  const accepted = ['#fff', '#0F0F0F', '#00ff0080', 'red', 'none', 'currentColor', 'transparent', 'inherit', 'rgb(1, 2, 3)', 'rgba(1,2,3,.5)', 'hsl(10, 50%, 50%)', 'url(#g)', 'url(#g) none', 'url(#g) #f00', 'u\\72l(#g)'];
-  const badR = rejected.filter(v => ok('fill', v) || ok('stroke', v) || ok('stop-color', v));
-  const badA = accepted.filter(v => !ok('fill', v) || !ok('stroke', v));
-  check('svgAttrOk on paint attributes: CSS escapes are decoded before matching (u\\72l( is url(); only colours / none / currentColor / url(#id) pass; every external or escaped url() form is rejected', badR.length === 0 && badA.length === 0, 'rejected-but-passed=' + JSON.stringify(badR) + ' accepted-but-failed=' + JSON.stringify(badA));
-  check('svgAttrOk generic attributes: escaped javascript: / url( still rejected; on* never; href only #id', !ok('x', 'java\\73 cript:1') && !ok('filter', 'u\\72l(//x)') && !ok('onload', '1') && !ok('href', 'https://x') && ok('href', '#g') && ok('xlink:href', '#g') && ok('x', '10') && ok('transform', 'rotate(10)'));
-  check('cssUnescape: hex escapes with optional trailing space and backslash-char escapes', A.cssUnescape('u\\72l(') === 'url(' && A.cssUnescape('u\\00072 l(') === 'url(' && A.cssUnescape('a\\:b') === 'a:b');
-}
-
 // ---------- Review 4 / R3: parsePaste(txt, header) — lựa chọn của người dùng thắng phép đoán ----------
 {
   const A = loadApp();
@@ -312,83 +300,147 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   check('REGRESSION F6: an unsafe-integer id is regenerated; adding a node never overwrites an existing one', A.nodes.size === 3 && new Set(A.rootIds).size === 3 && A.checkInvariants().length === 0 && [...A.nodes.values()].some(n => n.title === 'Original'), JSON.stringify(A.rootIds));
 }
 
-// ---------- FUZZ: 5 seed × 2.000 thao tác ngẫu nhiên qua API công khai. Sau mỗi bước: bất biến rỗng; thao tác có snapshot thì undo
-// phải về đúng trạng thái trước (kể cả khi stack đã đầy 60: nhận ra snapshot mới qua việc đỉnh stack đổi); rồi khôi phục đúng history;
-// mỗi 25 bước: serialize -> applyState -> serialize idempotent ----------
-function fuzz(seed, steps){
-  const A = loadApp(); const rnd = rng(seed);
-  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-  const word = () => pick(['ALPHA', 'BETA', 'GAMMA', 'ĐỘI 1', 'PHÒNG KẾ TOÁN', 'X Y Z', '=cmd', 'constructor', 'Tên "kép"', '']);
-  const ops = [
-    () => A.addRoot(),
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.addChild(pick(ids)); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.addSib(pick(ids)); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.delNode(pick(ids)); },
-    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; const id = pick(ids), n = A.nodes.get(id), min = n.parent ? A.rnum(A.nodes.get(n.parent).t) : 0; A.setT(id, pick(A.LEVELS.slice(min))); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.toggleStar(pick(ids)); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.setBranch(pick(ids), pick(['', 'VH', 'SM', 'BO', 'IT', 'AC'])); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.moveSib(pick(ids), pick([-1, 1])); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.toggleCollapse(pick(ids)); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) (rnd() < 0.7 ? A.setFocus(pick(ids)) : A.clearFocus()); },
-    () => { const ids = [...A.nodes.keys()]; if (ids.length) A.setHc(pick(ids), pick(['', '3', '12', 'x'])); },
-    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; const id = pick(ids); A.mutate('e:' + id + ':d', () => { A.nodes.get(id).dept = word().toUpperCase(); }); },
-    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; const id = pick(ids); A.mutate(null, () => { const n = A.nodes.get(id); n.stack = !!n.parent && rnd() < 0.5; n.annot = pick(['', 'A', 'B']); n.rowShift = pick([0, 1, 2]); n.person = word(); }); },
-    () => A.addGroup(),
-    () => { if (A.fcGroups.length) A.delGroup(pick(A.fcGroups), null); },
-    () => { const stars = A.starredNodes(); if (A.fcGroups.length) A.mutate(null, () => { pick(A.fcGroups).cbqlns = stars.length && rnd() < 0.8 ? pick(stars).id : null; }); },
-    () => { if (A.fcGroups.length) A.mutate(null, () => { const g = pick(A.fcGroups); g.byCig = !g.byCig; g.code = word(); }); },
-    () => A.addFc(),
-    () => { if (A.fcs.length) A.delFc(pick(A.fcs), null); },
-    () => { if (A.fcs.length) A.mutate(null, () => { pick(A.fcs).groupId = A.fcGroups.length && rnd() < 0.8 ? pick(A.fcGroups).id : null; }); },
-    () => A.addFreeRole(),
-    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; A.$ = (id) => id === 'rolePick' ? { value: pick(ids) } : A.stubEl(); A.addNodeRole(); A.$ = A.stubEl; },
-    () => { if (A.roleBoxes.length) A.deleteRole(pick(A.roleBoxes)); },
-    () => { if (A.roleBoxes.length) A.dropRole(pick(A.FLOWS), pick(A.COLS), pick(A.roleBoxes.concat([{ id: A.VLINE }])).id); },
-    () => { const cells = []; A.FLOWS.forEach(f => A.COLS.forEach(c => { const a = (A.curGrid()[f] || {})[c]; if (a) A.SCOPES.forEach(s => { if (a[s]) cells.push([f, c, s]); }); })); if (cells.length){ const x = pick(cells); (rnd() < 0.6 && A.ruleMode === 'flow') ? A.cycleScope(...x) : A.removeAssign(...x); } },
-    () => A.setRuleMode(pick(['flow', 'vline'])),
-    () => A.setCurCig(A.cigs.length && rnd() < 0.7 ? pick(A.cigs).id : ''),
-    () => A.addCig(),
-    () => { if (A.cigs.length) A.delCig(pick(A.cigs)); },
-    () => A.vAddRoot(),
-    () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vAdd(pick(ids)); },
-    () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vAddSib(pick(ids)); },
-    () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vMove(pick(ids), pick([-1, 1])); },
-    () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vDel(pick(ids)); },
-    () => { const ids = [...A.vnodes.keys()], stars = A.starredNodes().filter(n => ![...A.vnodes.values()].some(v => v.orgId === n.id)); if (!ids.length || !stars.length) return; A.vsel = pick(ids); A.$ = (id) => id === 'vImportPick' ? { value: pick(stars).id } : A.stubEl(); A.vImport(); A.$ = A.stubEl; },
-    () => A.importGrpPaste(A.q('FCG' + Math.floor(rnd() * 5)) + '\t' + A.q(word()) + '\t' + A.q(A.starredNodes().length ? pick(A.starredNodes()).person : 'Nobody')),
-    () => A.importPaste(A.q('F' + Math.floor(rnd() * 50)) + '\t' + A.q(word()) + '\t' + A.q(A.fcGroups.length ? pick(A.fcGroups).name : 'Fresh')),
-    () => A.docSet('header', () => { A.doc.header = word(); }),
-    () => A.mutate(null, () => { A.doc.notes.push({ key: pick(['A', 'B']), text: word() }); }),
-    () => A.undo()
-  ];
-  const undoIdx = ops.length - 1;
-  let bad = '', i = 0;
-  for (; i < steps && !bad; i++){
-    const opIdx = Math.floor(rnd() * ops.length), before = stable(A.serializeAll()), topBefore = A.undoStack[A.undoStack.length - 1];
-    try { ops[opIdx](); } catch (e) { bad = 'step ' + i + ' op ' + opIdx + ' threw: ' + e.message; break; }
-    const inv = A.checkInvariants();
-    if (inv.length){ bad = 'step ' + i + ' op ' + opIdx + ' broke invariants: ' + inv.join(', '); break; }
-    const pushed = A.undoStack[A.undoStack.length - 1] !== topBefore;
-    if (opIdx !== undoIdx && pushed){
-      const afterRaw = JSON.stringify(A.serializeAll()), afterStable = stable(A.serializeAll()), keyAfter = A.lastSnapKey, view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
-      const popped = A.undoStack[A.undoStack.length - 1];
-      A.undo();
-      if (stable(A.serializeAll()) !== before){ bad = 'step ' + i + ' op ' + opIdx + ' undo did not restore the previous state'; break; }
-      A.applyState(JSON.parse(afterRaw)); A.undoStack.push(popped); A.lastSnapKey = keyAfter; A.dirty = true;
-      A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
-      if (stable(A.serializeAll()) !== afterStable){ bad = 'step ' + i + ' could not restore the post-op state'; break; }
-    }
-    if (i % 25 === 0){
-      const s1 = stable(A.serializeAll()), view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
-      A.applyState(clone(A.serializeAll())); A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
-      if (stable(A.serializeAll()) !== s1){ bad = 'step ' + i + ' serialize/apply not idempotent'; break; }
-    }
-  }
-  const noisy = A.toasts.filter(s => /undefined|NaN|\[object/.test(s));
-  return { seed, bad, steps: i, noisy, size: A.nodes.size + 'n/' + A.fcs.length + 'fc/' + A.roleBoxes.length + 'r/' + A.vnodes.size + 'v/' + A.undoStack.length + 'undo' };
+// ================= Review 5 (đợt 1): không mất việc, không đổi người duyệt trong im lặng =================
+// Tài liệu mẫu: CEO -> (VH: COO -> A★, B★), (SM: CCO -> C★); ba nhóm, mỗi nhóm một CBQLNS
+function sample(){
+  const A = loadApp();
+  A.applyState({ v: 11, cigs: [{ id: 'c1', code: 'CI-SM', name: '' }, { id: 'c2', code: 'CI-TE', name: '' }],
+    roots: [{ id: 'n1', t: 'CC', title: 'CEO', person: 'Sếp Lớn', children: [
+      { id: 'n2', t: 'T1', title: 'COO', person: 'Ông Hai', br: 'VH', star: true, children: [{ id: 'n4', t: 'T2', title: 'GĐ A', person: 'An', star: true }, { id: 'n5', t: 'T2', title: 'GĐ B', person: 'Bình', star: true }] },
+      { id: 'n3', t: 'T1', title: 'CCO', person: 'Bà Ba', br: 'SM', children: [{ id: 'n6', t: 'T2', title: 'GĐ C', person: 'Chi', star: true }] }] }],
+    fcGroups: [{ id: 'g1', code: 'FCG01', name: 'Marketing', cbqlns: 'n4' }, { id: 'g2', code: 'FCG02', name: 'Vận hành', cbqlns: 'n5' }, { id: 'g3', code: 'FCG03', name: 'Bán hàng', cbqlns: 'n6' }],
+    fcs: [{ id: 'f1', code: 'F1', name: 'Fund 1', groupId: 'g1' }, { id: 'f2', code: 'F2', name: 'Fund 2', groupId: 'g2' }],
+    roleBoxes: [{ id: 'r1', kind: 'free', title: 'R1', person: '' }, { id: 'r2', kind: 'free', title: 'R2', person: '' }, { id: 'r3', kind: 'free', title: 'R3', person: '' }, { id: 'r4', kind: 'node', nodeId: 'n2' }],
+    vroots: [{ id: 'v1', title: 'Global Head', person: 'Maria', children: [{ id: 'v2', orgId: 'n2', children: [{ id: 'v3', orgId: 'n4' }, { id: 'v4', orgId: 'n6' }] }] }] });
+  return A;
 }
+const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
+{ // A7: xoá box làm đổi người duyệt ở chỗ khác -> một thông báo kể đủ
+  const A = sample(); A.setLang('vi');
+  A.mutate(null, () => { A.ruleGrids['']['Đỏ'] = { 'PD': { ALL: 'r4' } }; });
+  A.delNode('n2');
+  const s = lastToast(A);
+  check('REGRESSION A7: deleting a box says which groups lost their BMO, which role box / cells went, and who moved up on the vertical tree, with the undo hint',
+    /FCG01, FCG02/.test(s) && !/FCG03/.test(s) && s.includes(A.tf('delRoles', { n: 1, c: 1 })) && /Chi/.test(s) && /Maria/.test(s) && /Ctrl\+Z/.test(s) && A.fcGroups.map(g => g.cbqlns).join() === ',,n6', s);
+  A.undo(); const n = A.toasts.length; A.addChild('n6'); const leaf = A.nodes.get('n6').children[0]; A.toasts.length = 0; A.delNode(leaf);
+  check('A7: deleting a box nobody depends on stays silent', A.toasts.length === 0 && n > 0, A.toasts.join(' | '));
+}
+{ // A8: bấm nhãn phạm vi / thả box không xoá người duyệt của nhánh khác
+  const A = sample(), cell = () => A.ruleGrids['']['Đỏ']['TĐ2'];
+  A.mutate(null, () => { A.ruleGrids['']['Đỏ'] = { 'TĐ2': { VH: 'r1', SM: 'r2', REST: 'r3' } }; });
+  A.cycleScope('Đỏ', 'TĐ2', 'REST');
+  check('REGRESSION A8: cycling "Others" in a cell shared by three branches moves to the next free scope and keeps the other two approvers', stable(cell()) === stable({ VH: 'r1', SM: 'r2', BO: 'r3' }), JSON.stringify(cell()));
+  A.mutate(null, () => { A.ruleGrids['']['Đỏ']['TĐ2'] = { ALL: 'r1' }; });
+  const seen = []; let sc = 'ALL'; for (let i = 0; i < 7; i++){ A.cycleScope('Đỏ', 'TĐ2', sc); sc = Object.keys(cell())[0]; seen.push(sc); }
+  check('A8: a box alone in its cell still cycles through all seven scopes and back to All', seen.join() === 'VH,SM,BO,IT,AC,REST,ALL', seen.join());
+  const full = { VH: 'r1', SM: 'r2', BO: 'r3', IT: 'r1', AC: 'r2', REST: 'r3' };
+  A.mutate(null, () => { A.ruleGrids['']['Đỏ']['TĐ2'] = clone(full); });
+  const h = A.undoStack.length; A.toasts.length = 0; A.cycleScope('Đỏ', 'TĐ2', 'VH'); A.dropRole('Đỏ', 'TĐ2', 'r4');
+  check('REGRESSION A8: a full cell refuses both the cycle and the drop with a message; nothing is overwritten', stable(cell()) === stable(full) && A.undoStack.length === h && A.toasts.length === 2 && A.toasts.every(x => x === A.t('msgCellFull')), JSON.stringify(cell()) + A.toasts.join('|'));
+  A.mutate(null, () => { A.ruleGrids['']['Đỏ']['TĐ2'] = { ALL: 'r1' }; }); A.dropRole('Đỏ', 'TĐ2', 'r2');
+  check('A8: dropping on an "All" cell replaces it and says who was replaced', stable(cell()) === '{"ALL":"r2"}' && lastToast(A).includes('R1') && lastToast(A).includes('R2'), lastToast(A));
+}
+{ // A9: dán lại danh sách FC
+  const A = sample(), rows = [['F1', 'Fund 1', 'Marketing', 'FCG01'], ['F2', 'Fund 2 mới', '', ''], ['F3', 'Fund 3', 'Bán hàng', 'FCG03']];
+  const s1 = A.mutate(null, () => A.mergeFcRows(clone(rows))), s2 = A.mutate(null, () => A.mergeFcRows(clone(rows)));
+  check('REGRESSION A9: pasting the same FC list again updates instead of duplicating; a blank group keeps the old one', A.fcs.length === 3 && s1.added === 1 && s1.updated === 2 && s2.added === 0 && s2.updated === 3 && s2.moved === 0 && A.fcs[1].groupId === 'g2' && A.fcs[1].name === 'Fund 2 mới', JSON.stringify([s1, s2, A.fcs]));
+  const s3 = A.mutate(null, () => A.mergeFcRows([['f1', '', '', 'FCG02'], ['F9', 'x', '', 'FCG01'], ['F9', 'y', '', 'FCG02'], ['', 'Fund 3', '', ''], ['F8', 'z', 'Marketing', '']]));
+  check('A9: a changed group is counted; the same code twice with two groups is noted and the later row wins; a row without a code is added and noted', s3.moved === 1 && A.fcs[0].groupId === 'g2' && A.fcs[0].name === 'Fund 1' && A.fcs.filter(f => f.code === 'F9').length === 1 && A.fcs.find(f => f.code === 'F9').groupId === 'g2' && s3.notes.length === 2 && s3.added === 3, JSON.stringify(s3));
+  A.mutate(null, () => { A.fcs.push({ id: 'f' + (A.fseq++), code: 'F1', name: 'dup', groupId: null }); });
+  const before = stable(A.fcs), s4 = A.mutate(null, () => A.mergeFcRows([['F1', 'đổi tên', '', 'FCG01']]));
+  check('A9: when the code already exists twice the row is skipped and listed, not guessed', stable(A.fcs) === before && s4.notes.length === 1 && s4.added + s4.updated === 0, JSON.stringify(s4));
+  A.mutate(null, () => { A.fcGroups.push({ id: 'g' + (A.gseq++), code: 'X1', name: 'Marketing', cbqlns: null, byCig: false }); });
+  const s5 = A.mutate(null, () => A.mergeFcRows([['F2', '', 'Marketing', '']]));
+  check('A9: an ambiguous group name keeps the FC in its old group and says so', A.fcs.find(f => f.code === 'F2').groupId === 'g2' && s5.notes.length === 1 && s5.notes[0].includes('FCG02'), JSON.stringify(s5));
+}
+{ // A10: khớp tên từ Excel
+  const A = sample(), nfd = (x) => x.normalize('NFD');
+  const s1 = A.mutate(null, () => A.mergeGroupRows([['fcg01', '', '\u00a0' + nfd('Bình') + '\u200b'], ['FCG02 ', nfd('Vận hành'), 'An']]));
+  check('REGRESSION A10: names typed with separate accents, hard spaces or invisible characters still match', s1.notes.length === 0 && s1.updated === 2 && A.fcGroups[0].cbqlns === 'n5' && A.fcGroups[1].cbqlns === 'n4', JSON.stringify(s1));
+  const s2 = A.mutate(null, () => A.mergeFcRows([['F7', 'x', nfd('Vận\u00a0hành'), ''], ['F6', 'y', 'Marketing', 'FCG09']]));
+  const g6 = A.fcGroups.find(g => g.id === A.fcs.find(f => f.code === 'F6').groupId);
+  check('REGRESSION A10: an unknown group code makes a new group with that code instead of falling into another group with the same name', A.fcs.find(f => f.code === 'F7').groupId === 'g2' && s2.groups === 1 && g6.code === 'FCG09' && g6.id !== 'g1', JSON.stringify([s2, g6]));
+  const B = sample(); B.mutate(null, () => B.mergeFcRows([['F5', 'x', 'Nhóm mới', '']]));
+  const s3 = B.mutate(null, () => B.mergeGroupRows([['FCG05', 'Nhóm mới', 'Chi']])), g5 = B.fcGroups.filter(g => g.name === 'Nhóm mới');
+  check('A10: a group created from the FC list without a code takes the code when the group list arrives, instead of being created twice', g5.length === 1 && g5[0].code === 'FCG05' && g5[0].cbqlns === 'n6' && s3.updated === 1 && s3.added === 0 && B.fcs.find(f => f.code === 'F5').groupId === g5[0].id, JSON.stringify([s3, g5]));
+}
+{ // A11 + A12
+  const A = sample(); A.vsel = 'v1';
+  ['n5', 'n1'].forEach(id => { A.$ = (k) => k === 'vImportPick' ? { value: id } : A.stubEl(); A.vImport(); }); A.$ = A.stubEl;
+  check('REGRESSION A11: importing several people in a row hangs them all under the selected superior', A.vsel === 'v1' && A.vnodes.get('v1').children.length === 3 && ['n5', 'n1'].every(o => [...A.vnodes.values()].find(v => v.orgId === o).parent === 'v1'), JSON.stringify(A.vnodes.get('v1').children));
+  const h1 = A.parsePaste(A.flowTsv(), false)[0][0]; A.setRuleMode('vline'); const h2 = A.parsePaste(A.flowTsv(), false)[0][0];
+  check('REGRESSION A12: the copied result table says which rule mode produced it', h1.includes(A.t('modeFlow')) && h2.includes(A.t('modeVline')) && h1 !== h2, h1 + ' / ' + h2);
+}
+{ // B1: mở file khi tài liệu chưa lưu
+  const A = sample(); const file = (name, d) => ({ name, text: async () => JSON.stringify(d) }), wait = () => new Promise(r => setTimeout(r, 5));
+  A.dirty = false; A.loadJSON(file('B.json', { v: 11, roots: [{ id: 'n1', t: 'CC', title: 'B' }], cigs: [] })); await wait();
+  const clean = { u: A.undoStack.length, name: A.docFile.name };
+  A.mutate(null, () => { A.nodes.get('n1').title = 'B đang làm dở'; }); A.mutate(null, () => { A.nodes.get('n1').title = 'B đang làm dở 2'; });
+  A.loadJSON(file('C.json', { v: 11, roots: [{ id: 'n1', t: 'CC', title: 'C' }], cigs: [] })); await wait();
+  const opened = { title: A.nodes.get('n1').title, dirty: A.dirty, name: A.docFile.name, u: A.undoStack.length };
+  A.mutate(null, () => { A.nodes.get('n1').title = 'C sửa'; }); A.undo(); const step1 = A.nodes.get('n1').title; A.undo();
+  check('REGRESSION B1: opening a file over unsaved work keeps that work one Ctrl+Z away (its file name too); with nothing unsaved there is nothing to undo', clean.u === 0 && clean.name === 'B.json' && opened.title === 'C' && !opened.dirty && opened.name === 'C.json' && opened.u === 1 && step1 === 'C' && A.nodes.get('n1').title === 'B đang làm dở 2' && A.dirty && A.docFile.name === 'B.json' && lastToast(A) === A.t('msgUndoneOpen'), JSON.stringify([clean, opened, step1, A.nodes.get('n1').title]));
+  const before = stable(A.serializeAll()), h = A.undoStack.length; A.loadJSON(file('bad.json', { v: 11, roots: 'x' })); await wait();
+  check('B1: a broken file changes nothing: document, history, unsaved flag and file name stay', stable(A.serializeAll()) === before && A.undoStack.length === h && A.dirty && A.docFile.name === 'B.json');
+}
+{ // B2: Lưu chỉ tính là đã lưu khi file đã ghi xong
+  const A = sample(); let mode = '', opts = [], written = ''; const err = (name) => Object.assign(new Error(name), { name });
+  A.showSaveFilePicker = async (o) => { opts.push(o); if (mode === 'cancel') throw err('AbortError'); if (mode === 'iframe') throw err('SecurityError');
+    return { name: 'Kế hoạch 2027.json', createWritable: async () => ({ write: async (x) => { if (mode === 'disk') throw err('QuotaExceededError'); if (mode === 'typing') A.mutate(null, () => { A.nodes.get('n1').title = 'gõ trong lúc lưu'; }); written = x; }, close: async () => {} }) }; };
+  const run = async (m) => { mode = m; A.mutate(null, () => { A.nodes.get('n1').title = 'sửa ' + m; }); A.toasts.length = 0; A.downloads.length = 0; await A.saveJSON(); return { dirty: A.dirty, toast: A.toasts.join('|'), dl: A.downloads.join() }; };
+  const c = await run('cancel'), d = await run('disk'), ok = await run('ok'), okText = JSON.parse(written), ty = await run('typing'), fr = await run('iframe');
+  check('REGRESSION B2: closing the save dialog or a failed write leaves the document unsaved and says so', c.dirty && c.toast === A.t('msgSaveCancel') && d.dirty && d.toast === A.t('msgSaveFail') && !c.dl && !d.dl, JSON.stringify([c, d]));
+  check('B2: a finished write clears the unsaved flag, names the file, and the next save suggests the same name in the same folder', !ok.dirty && ok.toast.includes('Kế hoạch 2027.json') && okText.roots[0].title === 'sửa ok' && opts[3].suggestedName === 'Kế hoạch 2027.json' && !!opts[3].startIn && opts[0].suggestedName === 'orgchart.json', JSON.stringify([ok, opts.map(o => o.suggestedName)]));
+  check('B2: an edit made while the file is being written is still unsaved; when the dialog is not allowed (iframe) the old download path is used', ty.dirty && !fr.dirty && fr.dl === 'Kế hoạch 2027.json', JSON.stringify([ty, fr]));
+}
+{ // B4: Undo giữ chỗ đứng; gõ cách nhau lâu là hai bước
+  const A = sample(); let now = 1e6; A.Date = { now: () => now };
+  A.sel = 'n4'; A.vsel = 'v3'; A.setCurCig('c1');
+  const type = (x) => A.mutate('e:n4:c', () => { A.nodes.get('n4').title = x; });
+  type('a'); now += 500; type('ab'); now += 4000; type('abc'); const steps = A.undoStack.length;
+  A.undo(); const u1 = A.nodes.get('n4').title, at = [A.sel, A.vsel, A.curCig].join(); A.undo(); const u2 = A.nodes.get('n4').title;
+  check('REGRESSION B4: undo keeps the selected box, the selected vertical-tree person and the CIG being edited', at === 'n4,v3,c1', at);
+  check('REGRESSION B4: two edits of one field far apart in time are two undo steps; fast typing is still one', u1 === 'ab' && u2 === 'GĐ A' && steps >= 2, JSON.stringify([u1, u2, steps]));
+  A.sel = null; A.addChild('n4'); const kid = A.nodes.get('n4').children[0]; A.sel = kid; A.undo();
+  check('B4: a selection that no longer exists after undo is dropped', A.sel === null && !A.nodes.has(kid), String(A.sel));
+}
+{ // B6 + D1
+  const A = sample(); A.setHc('n6', 12); const before = A.hcOf('n1'); A.toasts.length = 0; A.addChild('n6');
+  check('REGRESSION B6: adding a child to a box with a typed headcount says the typed number is set aside', A.toasts.length === 1 && /12/.test(A.toasts[0]) && A.hcOf('n6') === 2 && A.nodes.get('n6').hc === 12, before + ' -> ' + A.hcOf('n1') + ' ' + A.toasts.join('|'));
+  A.setFocus('n2'); A.toasts.length = 0; A.addChild('n2'); const inside = A.focusId; A.addSib('n2'); const outside = A.focusId, last = A.nodes.get('n1').children[1];
+  check('REGRESSION D1: a box added outside the focused branch clears the focus (with a message) so it is visible; inside, focus stays', inside === 'n2' && outside === null && A.visibleSet().has(last) && lastToast(A) === A.t('msgUnfocusNew'), JSON.stringify([inside, outside]));
+}
+{ // D8: ◀ ▶ trên trang in bỏ qua box thuộc nhóm khác (xếp dọc / dàn ngang)
+  const mk = () => { const A = loadApp(); A.applyState({ v: 11, cigs: [], roots: [{ id: 'n1', t: 'CC', children: [{ id: 'n2', t: 'T1' }, { id: 'n3', t: 'T1', stack: true }, { id: 'n4', t: 'T1' }, { id: 'n5', t: 'T1', stack: true }] }] }); return A; };
+  const A = mk(); A.MOD = 'doc'; A.moveSib('n2', 1); const d1 = A.nodes.get('n1').children.join(); const h = A.undoStack.length; A.moveSib('n2', 1); const same = A.undoStack.length === h;
+  A.moveSib('n5', -1); const d2 = A.nodes.get('n1').children.join(); const B = mk(); B.moveSib('n2', 1);
+  check('REGRESSION D8: on the printed page ◀ ▶ swap with the nearest sibling of the same kind (never an invisible move); the chart tab swaps neighbours', d1 === 'n4,n3,n2,n5' && same && d2 === 'n4,n5,n2,n3' && B.nodes.get('n1').children.join() === 'n3,n2,n4,n5', JSON.stringify([d1, d2, B.nodes.get('n1').children]));
+}
+{ // D5 + D10 + C9
+  const A = sample(); let xml = ''; A.Blob = class { constructor(p){ xml = p.join(''); } };
+  A.mutate(null, () => { const n = A.nodes.get('n4'); n.dept = 'P\u0000HÒNG\u0007 \ud800X'; n.person = 'Người 1\nNgười "2" & 😀'; }); A.exportDrawio();
+  check('REGRESSION D5: .drawio drops characters XML cannot hold and keeps one line per person', !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]|[\ud800-\udbff](?![\udc00-\udfff])/.test(xml) && xml.includes('PHÒNG X') && xml.includes('Người 1&lt;br&gt;Người') && xml.includes('😀') && xml.includes('person="Người 1&#10;Người &quot;2&quot; &amp; 😀"'), (xml.match(/<object[^>]*Người 1[^>]*>/) || [''])[0]);
+  const bad = A.cleanDoc({ page: 'constructor', font: '__proto__', lang: 'toString', scheme: 'x' }), def = A.defaultDoc();
+  check('REGRESSION D10: names inherited from Object (constructor, __proto__) in a file never pass as a paper size, font or language', bad.page === def.page && bad.font === def.font && bad.lang === def.lang && Array.isArray(A.PAGE_MM[bad.page]), JSON.stringify([bad.page, bad.font, bad.lang]));
+  A.doc.lang = 'vi'; A.setLang('en'); const kept = A.doc.lang, again = clone(A.serializeAll()).doc.lang; const B = loadApp(); B.setLang('vi');
+  check('REGRESSION C9: the language of the printed labels belongs to the document: it survives another user switching the app language and goes into the file; an empty document follows the app', kept === 'vi' && again === 'vi' && A.docT('dcCode') === A.STR.vi.dcCode && B.doc.lang === 'vi', JSON.stringify([kept, again, B.doc.lang]));
+}
+{ // C1: đường nối không bao giờ đi xuyên box, box không đè nhau
+  const A = loadApp(), rnd = rng(5), EPS = 0.3; let cut = 0, over = 0, trees = 3000;
+  for (let k = 0; k < trees; k++){
+    A.nodes = new Map(); A.rootIds = []; A.seq = 1; const n = 3 + Math.floor(rnd() * 12), ids = [A.nn('D', 'T', 'P', 'CC', null)]; A.rootIds.push(ids[0]);
+    for (let i = 1; i < n; i++){ const p = ids[Math.floor(rnd() * ids.length)], id = A.nn('D', 'T', 'P', A.LEVELS[Math.min(9, A.rnum(A.nodes.get(p).t) + Math.floor(rnd() * 3))], p); A.nodes.get(p).children.push(id); ids.push(id); A.nodes.get(id).stack = rnd() < 0.4; if (rnd() < 0.15) A.nodes.get(id).rowShift = 1; }
+    const P = [...A.docLayout('x').pos], m = new Map(P); let c = false, o = false;
+    P.forEach(([, a], i) => P.slice(i + 1).forEach(([, b]) => { if (a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS) o = true; }));
+    P.forEach(([id]) => A.docEdges(id, m).forEach(e => { for (let q = 1; q < e.pts.length; q++){ const [x1, y1] = e.pts[q - 1], [x2, y2] = e.pts[q]; P.forEach(([, b]) => { if (Math.max(x1, x2) > b.x + EPS && Math.min(x1, x2) < b.x + b.w - EPS && Math.max(y1, y2) > b.y + EPS && Math.min(y1, y2) < b.y + b.h - EPS) c = true; }); } }));
+    if (c) cut++; if (o) over++;
+  }
+  check('REGRESSION C1: in 3,000 random trees with stacked groups no connector runs through a box and no two boxes overlap', cut === 0 && over === 0, cut + ' cut, ' + over + ' overlapping of ' + trees);
+}
+
+// ---------- FUZZ: 5 seed × 2.000 thao tác ngẫu nhiên, mỗi seed một luồng (tests/_fuzz.mjs) ----------
 const t0 = Date.now();
-const runs = [2026, 7, 42, 99, 123].map(seed => fuzz(seed, 2000));
+const runs = await runFuzz([2026, 7, 42, 99, 123], 2000);
 const failed = runs.filter(r => r.bad || r.noisy.length);
 check('FUZZ 5 seeds × 2,000 random operations: invariants hold, undo restores exactly (also with a full undo stack), serialize/apply idempotent, no malformed toast',
   failed.length === 0, failed.map(r => r.seed + ': ' + (r.bad || r.noisy.slice(0, 2).join(' | '))).join(' || ') || (runs.map(r => r.seed + ' ' + r.size).join('; ') + ' in ' + (Date.now() - t0) + ' ms'));

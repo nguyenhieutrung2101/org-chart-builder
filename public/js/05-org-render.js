@@ -112,14 +112,8 @@ function renderPanel(){
     + '<div class="row"><button id="bL">◀</button><button id="bR">▶</button><button id="bDel" class="danger">' + t('btnDel') + '</button></div>'
     + '<div class="hint" style="margin-top:10px">' + t('panelHint') + '</div>';
 
-  var fD = $('fD'); fD.value = n.dept;
-  fD.oninput = function(){
-    mutate('e:' + sel + ':d', function(){
-      var s = fD.selectionStart, up = fD.value.toUpperCase();
-      if (up !== fD.value){ fD.value = up; try{ fD.setSelectionRange(s,s); }catch(_){/**/} }
-      n.dept = fD.value;
-    }, refreshView);
-  };
+  var fD = $('fD'); fD.value = n.dept; upperOnBlur(fD);
+  fD.oninput = function(){ mutate('e:' + sel + ':d', function(){ n.dept = fD.value.toUpperCase(); }, refreshView); };
   var fC = $('fC'); fC.value = n.title;
   fC.oninput = function(){ mutate('e:' + sel + ':c', function(){ n.title = fC.value; }, refreshView); };
   var fP = $('fP'); fP.value = n.person;
@@ -185,9 +179,9 @@ function renderTable(L){
     var c = document.createElement('col'); c.style.width = COLW_ORG + 'px'; cg.appendChild(c);
   });
   tb.appendChild(cg);
-  var tr = document.createElement('tr');
+  var thead = document.createElement('thead'), tr = document.createElement('tr');   // thead: lặp lại trên mỗi trang in
   g.header.forEach(function(h){ var th=document.createElement('th'); th.textContent=h; tr.appendChild(th); });
-  tb.appendChild(tr);
+  thead.appendChild(tr); tb.appendChild(thead);
   g.rows.forEach(function(r){
     var trr = document.createElement('tr');
     r.forEach(function(cell){

@@ -12,3 +12,5 @@ var APP_VER   = 15;                     // version hiển thị (nhãn header/la
 var zoom = 1, worldW = 300, worldH = 300;
 var ZMIN = 0.2, ZMAX = 2, ZSTEP = 1.2;
 var MMW = 200, MMH = 150;               // khung minimap
+
+function hasOwn(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }   // tra bảng bằng khoá lấy từ file: "constructor" không được tính là có

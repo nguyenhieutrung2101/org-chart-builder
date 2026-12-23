@@ -55,11 +55,30 @@ function ser(id){
            stack: n.stack || undefined,
            children: n.children.map(ser) };
 }
+// File của tài liệu đang làm: tên gợi ý cho lần Lưu sau, và handle (Chrome / Edge) để hộp chọn nơi lưu mở đúng thư mục cũ
+var docFile = { name:'orgchart.json', handle:null }, saving = false;
+// Chrome / Edge: hộp chọn nơi lưu của trình duyệt, nên biết chắc file đã ghi xong. Người dùng đóng hộp hoặc ghi lỗi -> tài liệu VẪN là chưa lưu.
+// Trình duyệt khác: tải file xuống như trước. Trong lúc ghi mà tài liệu đổi tiếp thì cũng vẫn là chưa lưu.
 function saveJSON(){
-  dl(new Blob([JSON.stringify(serializeAll(), null, 1)], {type:'application/json'}), 'orgchart.json');
-  dirty = false;
-  lastSnapKey = null;                              // mốc mới: lần gõ đầu tiên sau Save chụp đúng trạng thái vừa lưu
-  msg(t('msgSavedJson'));
+  if (saving) return;
+  var at = JSON.stringify(serializeAll()), txt = JSON.stringify(serializeAll(), null, 1);
+  function saved(text){
+    if (JSON.stringify(serializeAll()) === at){ dirty = false; lastSnapKey = null; }   // mốc mới: lần gõ đầu tiên sau Save chụp đúng trạng thái vừa lưu
+    msg(text);
+  }
+  function download(){ dl(new Blob([txt], {type:'application/json'}), docFile.name); saved(tf('msgSavedJson', { f: docFile.name })); }
+  if (!window.showSaveFilePicker){ download(); return; }
+  var opt = { id:'orgbuilder', suggestedName:docFile.name, types:[{ description:'JSON', accept:{ 'application/json':['.json'] } }] };
+  if (docFile.handle) opt.startIn = docFile.handle;
+  saving = true;
+  return window.showSaveFilePicker(opt).then(function(h){
+    return h.createWritable()
+      .then(function(w){ return w.write(txt).then(function(){ return w.close(); }); })
+      .then(function(){ docFile = { name:h.name, handle:h }; saved(tf('msgSavedTo', { f: h.name })); }, function(){ msg(t('msgSaveFail')); });
+  }, function(e){
+    if (e && e.name === 'AbortError') msg(t('msgSaveCancel'));
+    else download();                                 // trình duyệt không cho mở hộp chọn (vd trang nằm trong iframe)
+  }).then(function(){ saving = false; });
 }
 // Đọc một document (file JSON hoặc snapshot Undo) vào state. Kiểm tra: cấu trúc, ID hợp lệ và DUY NHẤT theo từng loại
 // (trùng -> ném lỗi, file bị từ chối vì không biết tham chiếu trỏ vào bản nào), cấp con >= cấp cha; ID thiếu/sai định dạng
@@ -239,31 +258,37 @@ function loadJSON(file){
     var d;
     try { d = JSON.parse(txt); }
     catch(e){ msg(t('msgBadJson')); return; }
-    var st;
+    var st, old = dirty ? { snap:JSON.stringify(serializeAll()), file:docFile } : null;
     try { st = applyState(d); }
     catch(e){ msg(tf('msgBadStructWhy', { why: e.message })); return; }
     undoStack.length = 0; lastSnapKey = null; dirty = false;
+    openedOver = old; if (old) undoStack.push(old.snap);      // tài liệu cũ chưa lưu: giữ làm bước Undo cuối cùng
+    docFile = { name:file.name || 'orgchart.json', handle:null };
     renderAll();
     var note = st.dropped.length ? ' · ' + tf('msgDroppedRefs', { n: st.dropped.length }) : '';   // tham chiếu hỏng bị bỏ: nói ra, không im lặng
     if (typeof d.v === 'number' && d.v > SCHEMA_V) msg(tf('msgNewerFile', { v: d.v, s: SCHEMA_V }) + note);
     else msg(t('msgOpened') + note);
   }).catch(function(){ msg(t('msgReadFail')); });
 }
+// Chữ -> XML. Ký tự điều khiển và nửa cặp surrogate lẻ không được phép có trong XML (một ký tự là hỏng cả file .drawio) nên bị bỏ;
+// xuống dòng ghi thành &#10; vì xuống dòng thật trong thuộc tính bị đọc thành dấu cách.
 function xesc(s){
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
-                  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function(m){ return m.length === 2 ? m : ''; })
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\r\n?|\n/g, '&#10;');
 }
 function exportDrawio(){
   var L = layout();
   if (!L.vis.size){ msg(t('msgNothingExport')); return; }
   var cells = '<mxCell id="0"/><mxCell id="1" parent="0"/>';
+  function html(s){ return xesc(s).replace(/&#10;/g, '<br>'); }      // nhãn là HTML: nhiều người = nhiều dòng
   L.vis.forEach(function(id){
     var n = nodes.get(id), pv = L.pos.get(id);
     var fill = TCOLOR[n.t] || '#FFFFFF';
     var parts = [];
-    if (n.dept)   parts.push('<b>' + xesc(n.dept) + '</b>');
-    if (n.title)  parts.push('<b>' + xesc(n.title) + '</b>');
-    if (n.person) parts.push('<i>' + xesc(n.person) + '</i>');
+    if (n.dept)   parts.push('<b>' + html(n.dept) + '</b>');
+    if (n.title)  parts.push('<b>' + html(n.title) + '</b>');
+    if (n.person) parts.push('<i>' + html(n.person) + '</i>');
     cells += '<object label="' + xesc(parts.join('<br>')) + '" cap_T="' + xesc(n.t) + '"'
           +  ' dept="' + xesc(n.dept) + '" title_role="' + xesc(n.title) + '"'
           +  ' person="' + xesc(n.person) + '"' + (n.star ? ' cbqlns="1"' : '') + ' id="' + id + '">'

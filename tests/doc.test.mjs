@@ -133,7 +133,7 @@ const pg = await ev((c1) => {
   lg.value = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><defs><style>.a{fill:\n#ff0000}</style></defs><rect class="a" x="0" y="0" width="100" height="40" onclick="alert(1)"/><script>alert(1)</script></svg>';
   lg.dispatchEvent(new Event('input'));                       // dán vào (input) là render ngay, không cần blur
   const logoEl = document.querySelector('#docPage svg .dlogo');
-  out.logo = logoEl ? { w: logoEl.getAttribute('width'), h: logoEl.getAttribute('height'), x: logoEl.getAttribute('x'), fill: logoEl.querySelector('rect').getAttribute('fill'), script: !!logoEl.querySelector('script'), onclick: logoEl.querySelector('rect').hasAttribute('onclick'), style: !!logoEl.querySelector('style') } : null;
+  out.logo = logoEl ? { tag: logoEl.localName, w: logoEl.getAttribute('width'), h: logoEl.getAttribute('height'), x: logoEl.getAttribute('x'), kids: logoEl.childNodes.length, url: logoEl.getAttribute('href').slice(0, 19) } : null;
   out.codeBelowLogo = +document.querySelector('#docPage svg text').getAttribute('y') > 0 && docView.ty >= 0;
   document.getElementById('dpFont').value = 'times'; document.getElementById('dpFont').dispatchEvent(new Event('change'));
   const h = document.getElementById('dpHeader'); h.value = 'SƠ ĐỒ TỔ CHỨC CÔNG TY'; h.dispatchEvent(new Event('input'));
@@ -175,39 +175,48 @@ const pg = await ev((c1) => {
 }, built.c1);
 check('paper options include A2', pg.pageOpts === 'A4,A3,A2', pg.pageOpts);
 check('A3 portrait → viewBox 297×420', pg.viewBox === '0 0 297 420', pg.viewBox);
-check('pasted SVG logo: fixed 8 mm high (width by aspect), class fill inlined, script/onclick/style stripped', pg.logo && pg.logo.h === '8' && pg.logo.w === '20' && pg.logo.x === '10' && pg.logo.fill === '#ff0000' && !pg.logo.script && !pg.logo.onclick && !pg.logo.style, JSON.stringify(pg.logo));
-// SVG không tin cậy: allowlist — <a href="java<tab>script:"> (URL parser bỏ tab), xlink:href với xuống dòng, <image> tải ngoài, <animate>, <script>,
-// onclick, fill url() ra ngoài đều bị gỡ; gradient nội bộ, <use href="#id">, rect/path giữ nguyên. Payload vô hại: chỉ đặt window.__pwned.
+check('pasted SVG logo is an isolated image: fixed 8 mm high (width by aspect), no element of the logo enters the page', pg.logo && pg.logo.tag === 'image' && pg.logo.h === '8' && pg.logo.w === '20' && pg.logo.x === '10' && pg.logo.kids === 0 && pg.logo.url === 'data:image/svg+xml;', JSON.stringify(pg.logo));
+// Bản logo đưa vào PDF (đã làm phẳng), đọc ngược từ <image> trong svg xuất: đếm phần tử, thuộc tính vẽ, và toàn văn để tìm địa chỉ ngoài
+const exported = () => ev(() => {
+  const v = docView, im = buildDocSvg(true).querySelector('image'); docView = v;
+  const xml = decodeURIComponent(im.getAttribute('href').replace(/^[^,]*,/, '')), g = new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement;
+  const q = (s) => g.querySelectorAll(s).length, at = (e, k) => (e.getAttribute(k) || '-').replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, r, gg, b) => '#' + [r, gg, b].map(n => (+n).toString(16).padStart(2, '0')).join(''));
+  return { xml, a: q('a'), image: q('image'), animate: q('animate'), script: q('script'), style: q('style'), fo: q('foreignObject'), rect: q('rect'), circle: q('circle'), use: q('use'), grad: q('linearGradient'),
+           on: [g, ...g.querySelectorAll('*')].some(e => [...e.attributes].some(x => /^on/i.test(x.name))), inline: q('[style]'), paint: [...g.querySelectorAll(':scope > rect, :scope > circle')].map(e => at(e, 'fill') + '/' + at(e, 'stroke')) };
+});
+const ex0 = await exported();
+check('the copy sent to the PDF is flattened: class fill written as an attribute, no script / on* / style left', ex0.paint.join() === '#ff0000/-' && !ex0.script && !ex0.on && !ex0.style, JSON.stringify(ex0.paint));
+// SVG không tin cậy: <a href="java<tab>script:">, xlink:href với xuống dòng, <image> tải ngoài, <animate>, <script>, onclick, onload, foreignObject, fill url() ra ngoài.
+// Trên trang: chỉ là một ảnh, không chạy, không tải gì. Bản cho PDF: chỉ còn hình tĩnh. Payload vô hại: chỉ đặt window.__pwned.
+const reqs = []; page.on('request', r => { if (/example\.invalid|\/\/evil/.test(r.url()) && !/^data:/.test(r.url())) reqs.push(r.url()); });
 const hostile = await ev(() => {
-  window.__prevLogo = doc.logo;
-  doc.logo = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 20">'
+  window.__prevLogo = doc.logo; window.__prevSel = sel;
+  doc.logo = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 20" onload="window.__pwned=6">'
     + '<defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/></linearGradient><rect id="sym" width="4" height="4"/></defs>'
     + '<a href="java&#9;script:window.__pwned=1"><rect x="0" y="0" width="20" height="20" fill="url(#g)" onclick="window.__pwned=2"/></a>'
     + '<a xlink:href="java&#10;script:window.__pwned=3"><circle cx="30" cy="10" r="5"/></a>'
     + '<image href="https://example.invalid/track.png" width="1" height="1"/><rect width="5" height="5" fill="url(http://evil/x)"><animate attributeName="href" to="javascript:window.__pwned=4"/></rect>'
     + '<use href="#sym" x="30"/><script>window.__pwned=5</script><foreignObject><div onload="1"></div></foreignObject></svg>';
   renderDocAll();
-  const g = document.querySelector('#docPage .dlogo');
-  const q = (s) => g.querySelectorAll(s).length;
-  return { a: q('a'), image: q('image'), animate: q('animate'), script: q('script'), fo: q('foreignObject'), rect: q('rect'), circle: q('circle'), use: q('use'), grad: q('linearGradient'),
-           onclick: !!g.querySelector('[onclick]'), fillGrad: g.querySelector('rect[fill="url(#g)"]') !== null, fillExt: !!g.querySelector('rect[fill^="url(http"]'), useHref: g.querySelector('use') && g.querySelector('use').getAttribute('href') };
+  const im = document.querySelector('#docPage .dlogo'), r = im.getBoundingClientRect();
+  return { tag: im.localName, inPage: document.querySelectorAll('#docPage a, #docPage script, #docPage foreignObject, #docPage animate, #docPage [onclick], #docPage [onload]').length, x: r.x + 3, y: r.y + 3 };
 });
-await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
-const pwned = await ev(() => window.__pwned);
-check('REGRESSION F8: hostile SVG logo is reduced to static drawing (no a/image/animate/script/foreignObject/on*/external url()), internal refs kept, nothing executes', hostile.a === 0 && hostile.image === 0 && hostile.animate === 0 && hostile.script === 0 && hostile.fo === 0 && hostile.rect === 3 && hostile.circle === 1 && hostile.use === 1 && hostile.grad === 1 && !hostile.onclick && hostile.fillGrad && !hostile.fillExt && hostile.useHref === '#sym' && pwned === undefined, JSON.stringify(hostile) + ' pwned=' + pwned);
-const reqs = []; page.on('request', r => { if (/example\.invalid/.test(r.url())) reqs.push(r.url()); });
-const viaClass = await ev(() => {
+await page.mouse.click(hostile.x, hostile.y);
+await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+const pwned = await ev(() => { select(window.__prevSel); return window.__pwned; }), ex1 = await exported();   // cú bấm vào logo = bấm nền, bỏ chọn box: chọn lại cho các test sau
+check('REGRESSION F8: a hostile SVG logo stays one inert image on the page: nothing executes on load or click, no external request', hostile.tag === 'image' && hostile.inPage === 0 && pwned === undefined && reqs.length === 0, JSON.stringify(hostile) + ' pwned=' + pwned + ' ' + reqs.join(','));
+check('the PDF copy of that logo is static drawing only (no a / image / animate / script / foreignObject / on* / external address); internal gradient and <use href="#id"> kept', ex1.a === 0 && ex1.image === 0 && ex1.animate === 0 && ex1.script === 0 && ex1.fo === 0 && !ex1.on && ex1.rect === 3 && ex1.circle === 1 && ex1.use === 1 && ex1.grad === 1 && ex1.paint.join() === 'url(#g)/-,-/-,-/-' && !/evil|invalid|javascript|__pwned/.test(ex1.xml), JSON.stringify(ex1.paint) + ex1.xml.slice(0, 300));
+await ev(() => {
   doc.logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#00f"/></linearGradient></defs>'
     + '<style>.x{fill:url(//example.invalid/paint.svg#p)} .y{fill:#0f0;stroke:url(http://example.invalid/s)} .z{fill:url(#g)}</style>'
     + '<rect class="x" width="10" height="10"/><rect class="y" x="10" width="10" height="10"/><rect class="z" x="20" width="10" height="10"/></svg>';
   renderDocAll();
-  const r = [...document.querySelectorAll('#docPage .dlogo rect')].map(x => (x.getAttribute('fill') || '-') + '/' + (x.getAttribute('stroke') || '-'));
-  return r;
 });
-await page.waitForTimeout(300);
-check('REGRESSION (review 3): fills inlined from <style> classes pass the same attribute check — external url() dropped, colour and #gradient kept, no external request', JSON.stringify(viaClass) === '["-/-","#0f0/-","url(#g)/-"]' && reqs.length === 0, JSON.stringify(viaClass) + ' ' + reqs.join(','));
-// review 4 (R4): escape CSS "u\72l(" = url( — qua class, qua style="" inline và qua thuộc tính fill đều bị bỏ; style="" hợp lệ thì giữ fill/stroke
-const viaEscape = await ev(() => {
+await page.waitForTimeout(200);
+const ex2 = await exported();
+check('REGRESSION (review 3): external url() coming from <style> classes never reaches the PDF copy and never loads; colour and #gradient kept', ex2.paint.join() === '-/-,#00ff00/-,url(#g)/-' && !/invalid/.test(ex2.xml) && reqs.length === 0, JSON.stringify(ex2.paint) + ' ' + reqs.join(','));
+// review 4 (R4): escape CSS "u\72l(" = url( — qua class, qua style="" và qua thuộc tính fill
+await ev(() => {
   doc.logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#00f"/></linearGradient></defs>'
     + '<style>.e{fill:u\\72l(//example.invalid/c.svg#p)} .f{fill:u\\00072l(//example.invalid/c2.svg#p)}</style>'
     + '<rect class="e" width="10" height="10"/><rect class="f" x="10" width="10" height="10"/>'
@@ -215,10 +224,10 @@ const viaEscape = await ev(() => {
     + '<rect x="30" width="10" height="10" fill="u\\72l(//example.invalid/a.svg#p)"/>'
     + '<rect x="40" width="10" height="10" style="fill:url(#g); stroke: rgb(1, 2, 3); stroke-width:2"/></svg>';
   renderDocAll();
-  return [...document.querySelectorAll('#docPage .dlogo rect')].map(x => (x.getAttribute('fill') || '-') + '/' + (x.getAttribute('stroke') || '-') + '/' + (x.hasAttribute('style') ? 'style' : '-'));
 });
-await page.waitForTimeout(300);
-check('REGRESSION (review 4): CSS-escaped url() (u\\72l, u\\00072l) via class, inline style or attribute is dropped; valid inline style becomes fill/stroke attributes; style="" never survives; no external request', JSON.stringify(viaEscape) === '["-/-/-","-/-/-","-/#123456/-","-/-/-","url(#g)/rgb(1, 2, 3)/-"]' && reqs.length === 0, JSON.stringify(viaEscape) + ' ' + reqs.join(','));
+await page.waitForTimeout(200);
+const ex3 = await exported();
+check('REGRESSION (review 4): CSS-escaped url() (u\\72l, u\\00072l) via class, inline style or attribute is dropped from the PDF copy; valid inline style becomes attributes; no external request', ex3.paint.join() === '-/-,-/-,-/#123456,-/-,url(#g)/#010203' && ex3.inline === 0 && !/invalid/.test(ex3.xml) && reqs.length === 0, JSON.stringify(ex3.paint) + ' ' + reqs.join(','));
 await ev(() => { doc.logo = window.__prevLogo; renderDocAll(); });   // trả lại logo hợp lệ cho các test sau
 check('annotation dropdown lists defined keys; switch to A', pg.annotOpts === ',A,E' && pg.annotAfter === 'A', pg.annotOpts);
 check('header, code block and note on page', pg.hasHeader && pg.hasCode && pg.hasNote);
