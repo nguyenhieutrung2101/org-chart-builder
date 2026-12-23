@@ -11,7 +11,7 @@
   --yellow:#FFD93D; --coral:#F4645C; --blue:#6B8FE8;
   --green:#A8D989; --cyan:#7ECEE0; --lilac:#C3AEE8; --peach:#FFB98A;
   --rose:#F0A6C0;                       /* phạm vi "Còn lại" — tách khỏi tím của Kế toán */
-  --muted:#8C857A;
+  --muted:#8C857A; --miss:#B3261E;      /* --miss: chữ báo thiếu người duyệt */
   --bd:2px solid var(--ink); --r:6px; --sh:2px 2px 0 var(--ink); --sh4:4px 4px 0 var(--ink);
   --ease:cubic-bezier(.2,.8,.2,1);      /* ease-out chung cho mọi chuyển cảnh */
   --doc:var(--cyan); --doc-wash:#E9F7F9; --flow:var(--yellow); --flow-wash:#FFF6D6;   /* màu 2 module trên landing */
@@ -193,6 +193,7 @@ th{position:sticky;top:0;background:var(--ink);color:var(--paper);font-weight:70
    border-right-color:rgba(255,253,248,.25);border-bottom:var(--bd)}
 td{white-space:pre-line;overflow-wrap:anywhere;background:var(--paper)}  /* giữ \n, tự ngắt trong cột */
 td.dash{color:var(--muted);text-align:center}
+td.miss{color:var(--miss);font-weight:600;background:#FDF0EE}
 
 /* ---- Tab Định nghĩa luồng: ma trận kéo-thả ---- */
 /* ---- Tab Ngành dọc: bản gọn của tab Sơ đồ (không zoom/minimap) ---- */
@@ -279,14 +280,27 @@ body.rdrag #ruleTbl td.slot > *{pointer-events:none}   /* đang kéo box: con c�
 .roleCard input{width:100%;font:inherit;font-size:12.5px;border:var(--bd);border-radius:var(--r);
                 padding:4px 7px;margin-top:5px;background:#fff}
 .roleCard .nodeTxt{font-size:12px;white-space:pre-line;margin-top:4px}
-/* Trigger "CBQLNS cấp dưới tự PD" — chỉ hiện khi dưới box có box ★ */
-.roleCard .pdCk{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11.5px;font-weight:700;
-                background:var(--cyan);border:2px solid var(--ink);border-radius:var(--r);
-                padding:4px 7px;cursor:pointer}
-.roleCard .pdCk input{width:auto;margin:0;accent-color:var(--ink)}
+/* Tick "Cấp dưới tự PD" ngay trên box trong ô luật — chỉ hiện khi dưới box có box ★ */
+.chip .pdCk{display:flex;align-items:flex-start;gap:5px;margin-top:4px;padding-top:4px;border-top:1px dashed var(--line);
+            font-size:10.5px;line-height:1.3;color:var(--muted);cursor:pointer}
+.chip .pdCk input{width:12px;height:12px;margin:1px 0 0;flex:none;accent-color:var(--ink);cursor:pointer}
+.chip .pdCk.on,.chip .pdCk:hover{color:var(--ink)}
+.chip .pdCk.on{font-weight:700}
 
-.chip.vlineChip{background:var(--cyan)}
-.roleCard.vlineCard{background:var(--cyan)}
+.chip.vlineChip,.roleCard.vlineCard{background:var(--cyan)}
+.chip.noneChip,.roleCard.noneCard{background:var(--wash)}
+/* Đang xem một CIG: ô theo Chung vẽ nhạt nét đứt; ô riêng nền vàng nhạt, có tên CIG và nút ↺ theo lại Chung */
+.chip.inh{border-style:dashed;box-shadow:none;opacity:.6}
+.chip.inh:hover{opacity:1}
+#ruleTbl td.slot.own{background:var(--flow-wash)}
+.ownBar{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:-1px 0 4px;font-size:10.5px;font-weight:800}
+.ownBar .rm{border:none;background:none;box-shadow:none;border-radius:3px;padding:0 5px;font-size:13px;font-weight:800;line-height:1.3;cursor:pointer}
+.ownBar .rm:hover{background:var(--yellow);transform:none}
+.cellMiss,.cellOwned{font-size:10.5px;line-height:1.3}
+.cellMiss{color:var(--miss);font-weight:700}
+.cellOwned{color:var(--muted)}
+.hit,tr.hit>td{outline:3px solid var(--blue);outline-offset:-3px}      /* chỗ vừa nhảy tới từ Kiểm tra luật; class tự gỡ sau 1,8 s */
+#bFollowAll{padding:2px 9px;font-size:11.5px}
 /* Bảng CIG trong sidebar tab Định nghĩa */
 #cigTbl td{border:none;padding:3px 3px 3px 0}
 #cigTbl input{width:100%;font:inherit;font-size:12.5px;padding:4px 7px;
@@ -306,9 +320,12 @@ body.rdrag #ruleTbl td.slot > *{pointer-events:none}   /* đang kéo box: con c�
 /* Tab Luồng duyệt: cột dọc, card kết quả nuốt hết chỗ trống còn lại */
 #tabFlow{flex:1;min-height:0;overflow:auto;padding:12px;display:none;
          flex-direction:column;gap:0}
+@supports (scrollbar-gutter:stable) and selector(::-webkit-scrollbar){   /* thanh cuộn của tab nằm sẵn trong lề phải: hiện hay ẩn cũng không xô nội dung */
+  #tabFlow{scrollbar-gutter:stable;padding-right:3px}
+}
 #tabFlow>.flowTop{flex:none}
-#resSec{flex:1;min-height:0;display:flex;flex-direction:column}
-#resSec.collapsed{flex:none}
+#resSec{flex:1;min-height:200px;display:flex;flex-direction:column}   /* màn hình thấp: cả tab cuộn, bảng kết quả không bị khu nhập liệu ép mất */
+#resSec.collapsed{flex:none;min-height:0}
 #resBody{flex:1;min-height:0;display:flex;flex-direction:column}
 #flowResult{flex:1;min-height:0;display:flex}
 #resBody>.hint{flex:none}
@@ -319,6 +336,23 @@ body.rdrag #ruleTbl td.slot > *{pointer-events:none}   /* đang kéo box: con c�
 #flowResult tbody:not(:last-child) tr:last-child td{border-bottom:2px solid var(--line)}   /* mỗi khối một tbody: vẫn kẻ ngăn giữa các khối */
 .modeTag{font-size:11px;font-weight:700;letter-spacing:0;text-transform:none;border:2px solid var(--ink);border-radius:4px;padding:1px 7px;background:var(--yellow);white-space:nowrap}
 @media not print{.printOnly{display:none!important}}
+/* Kiểm tra luật: nút ở đầu card kết quả, danh sách phía trên bảng */
+.chk{padding:2px 9px;font-size:11.5px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.chk.bad{background:var(--coral)}
+.chk.warn{background:var(--yellow)}
+.chk.ok{background:var(--green)}
+#resSec.checking:not(.collapsed){min-height:400px}
+#checkBox{flex:none;max-height:200px;overflow:auto;margin:0 0 10px;border:2px solid var(--line);border-radius:var(--r);background:var(--paper);padding:2px 10px}
+.ckRow{display:flex;align-items:flex-start;gap:10px;padding:5px 0}
+.ckRow+.ckRow{border-top:1px solid var(--line)}
+.ckRow::before{content:'';flex:none;width:10px;height:10px;margin-top:5px;border:2px solid var(--ink);border-radius:50%;background:var(--yellow)}
+.ckRow.bad::before{background:var(--coral)}
+.ckBody{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.ckBody>span:first-child{margin-right:4px}
+.ckChip,.ckAct{padding:1px 7px;font-size:11.5px;box-shadow:1px 1px 0 var(--ink)}
+.ckChip{border-width:1px;font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ckAct{flex:none}
+.ckChip:hover,.ckAct:hover{transform:translate(1px,1px)}
 #flowResult tr.rise{animation-duration:.25s}      /* 30 dòng đầu bảng luồng: nổi lên so le (delay đặt inline) khi bảng vừa hiện */
 .cardH{display:flex;align-items:center;gap:10px;font-size:13px;margin:0 0 10px;
        text-transform:uppercase;letter-spacing:.06em;font-weight:800}
@@ -552,7 +586,8 @@ html[lang="vi"] .entry.new .ver::after{content:"mới"}
   #tblHost{display:block!important}
   #tblHost table{zoom:var(--ptz,1)}
   #rulesWrap,#rulesMain{display:block;height:auto}
-  #rulesSide,#rulesMain>.hint,#rulesHead .hint,#rulesHead>.cardH:not(.printOnly),#rulesHead .tabbtn:not(.active),.slotHint,.chip .rm{display:none!important}
+  #rulesSide,#rulesMain>.hint,#rulesHead .hint,#rulesHead>.cardH:not(.printOnly),#rulesHead .tabbtn:not(.active),#bFollowAll,.slotHint,.chip .rm,.ownBar .rm,.chip .pdCk:not(.on),.chip .pdCk input,#checkBox{display:none!important}
+  .chip.inh{opacity:1}
   #rulesHead .tabbtn{transform:none;border:0;background:none;padding:0}
   #ruleTbl tr{break-inside:avoid}
   #ruleTbl td.slot{height:auto}

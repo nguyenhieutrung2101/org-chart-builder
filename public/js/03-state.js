@@ -17,8 +17,10 @@ var fcs      = [];          // [{id, code, name, groupId}]
 
 /* Ma trận luật (tab Định nghĩa luồng)
    - roleBoxes : box vai trò — kind 'free' (tự đặt chức danh/người) hoặc 'node' (link box trên Sơ đồ)
-   - ruleGrids : luật theo scenario chi phí — ruleGrids[''] = "Chung", ruleGrids[cigId] = riêng cho CIG đó.
-                 Mỗi grid: grid[luồng][cột] = {ALL:'r1'} hoặc {VH:'r1', REST:'r2'} (phạm vi theo nhánh)
+   - ruleGrids : ruleGrids[''] = luật "Chung"; ruleGrids[cigId] = CHỈ những ô đã sửa riêng cho CIG đó, ô nào không có ở đây thì theo Chung.
+                 Mỗi grid: grid[luồng][cột] = ô. Ô = {ALL:'r1'} hoặc {VH:'r1', REST:'r2'}: phạm vi theo nhánh, REST = mọi nhánh chưa có tên trong ô.
+                 self:{VH:true} trong ô = box ở phạm vi đó bật "CBQLNS cấp dưới tự PD" (chỉ box lấy từ sơ đồ, chỉ riêng ô này).
+                 Ô riêng của CIG mà rỗng {} = người duyệt riêng đã bị xoá, chưa có ai thay (khác với ô ghi NONE)
    - Ô CBQLNS cố định theo FIXED_CBQLNS, không nằm trong grid                                     */
 var FLOWS  = ['Xanh','Vàng','Đỏ','Tím','NNS'];          // thứ tự hàng trong tab Định nghĩa
 var RESULT_ORDER = ['NNS','Tím','Đỏ','Vàng','Xanh'];    // thứ tự hàng trong bảng kết quả
@@ -33,6 +35,7 @@ var BR_COLOR = {VH:'#6B8FE8', SM:'#A8D989', BO:'#FFB98A', IT:'#7ECEE0', AC:'#C3A
 
 var roleBoxes = [];
 var VLINE = 'vline';             // id box cố định "Ngành dọc của CBQLNS" trong palette (không nằm trong roleBoxes)
+var NONE  = 'none';              // id box cố định "Không có bước này": nói rõ là không cần, khác với để trống vì chưa định nghĩa
 var ruleMode  = 'flow';          // 'flow' = phân theo nhánh (chip phạm vi) | 'vline' = theo ngành dọc
 var ruleGrids  = { '': {} };     // luật mode Luồng     — theo scenario CIG ('' = Chung)
 var vlineGrids = { '': {} };     // luật mode Ngành dọc — cùng cấu trúc, mỗi ô 1 box {ALL:rid}
@@ -46,12 +49,19 @@ var curCig = '';                 // scenario đang sửa ở tab Định nghĩa 
 var cigs = [];                   // [{id, code, name}] — nhóm chi phí (Commitment Item Group)
 var rseq = 1, cseq = 1;
 function gridFamily(){ return ruleMode === 'vline' ? vlineGrids : ruleGrids; }
-function gridFor(cigId){ var f = gridFamily(); return f[cigId] || f['']; }  // CIG chưa có riêng -> Chung
-// Grid của CIG đang chọn, CHỈ ĐỌC (renderer, kiểm tra chip). Không bao giờ tạo grid ở đây: bản cũ tạo {} rỗng ngay trong getter khi
-// đổi mode, làm CIG mất fallback về Chung và người duyệt thành "—" — và renderer sửa document mà không có snapshot.
-function curGrid(){ return gridFor(curCig); }
-// Grid của CIG đang chọn để SỬA (gọi trong mutate): chưa có luật riêng thì chép từ Chung đúng lúc sửa lần đầu
-function ownGrid(){ var f = gridFamily(); if (!f[curCig]) f[curCig] = JSON.parse(JSON.stringify(f[''] || {})); return f[curCig]; }
+// Đọc ô luật — chỉ đọc, không bao giờ tạo gì (renderer cũng gọi). Muốn sửa thì qua editCell() trong mutate (09-rules.js).
+function gridCell(grid, flow, col){ return (grid && grid[flow] && grid[flow][col]) || null; }
+function ownCell(cig, flow, col){ return cig ? gridCell(gridFamily()[cig], flow, col) : null; }                       // ô CIG đã sửa riêng; null = đang theo Chung
+function ruleCell(cig, flow, col){ return ownCell(cig, flow, col) || gridCell(gridFamily()[''], flow, col); }          // ô đang có hiệu lực với một CIG
+function cellScopes(cell){ return cell ? SCOPES.filter(function(s){ return cell[s]; }) : []; }                         // các phạm vi có box trong ô
+// Dạng chuẩn của một ô: phạm vi theo thứ tự SCOPES, "Tất cả" đứng một mình, cờ self chỉ đi với phạm vi có box
+function tidyCell(cell){
+  var o = {}, self = {};
+  cellScopes(cell).forEach(function(s){ if (s === 'ALL' || !cell.ALL){ o[s] = cell[s]; if ((cell.self || {})[s]) self[s] = true; } });
+  if (Object.keys(self).length) o.self = self;
+  return o;
+}
+function sameCell(a, b){ return JSON.stringify(tidyCell(a)) === JSON.stringify(tidyCell(b)); }
 // Cây ngành dọc: serialize lồng nhau như roots; imported chỉ lưu orgId (nội dung mirror lúc render)
 function vser(id){
   var n = vnodes.get(id);
@@ -66,14 +76,6 @@ function vdisp(n){
   }
   return { dept:n.dept, title:n.title, person:n.person, star:false };
 }
-// Ngành dọc của một CBQLNS (node ★ trên SĐTC): cha trực tiếp của vnode import tương ứng
-function vlineSuperiorOf(cb){
-  if (!cb) return null;
-  var vn = null;
-  vnodes.forEach(function(x){ if (x.orgId === cb.id && !vn) vn = x; });
-  if (!vn || !vn.parent) return null;
-  return vnodes.get(vn.parent);
-}
 
 // Bộ CIG mặc định cho tài liệu mới và cho file cũ chưa có khái niệm CIG (dùng chung với applyState)
 function defaultCigs(){
@@ -83,8 +85,7 @@ function defaultCigs(){
 }
 // Reset state luật cho tài liệu mới
 function seedRules(){
-  // Không nạp sẵn box vai trò hay luật nào — palette chỉ có box cố định "Ngành dọc của CBQLNS",
-  // người dùng tự thêm box theo nhu cầu.
+  // Không nạp sẵn box vai trò hay luật nào — palette chỉ có hai box cố định, người dùng tự thêm box theo nhu cầu.
   roleBoxes = [];
   rseq = 1;
   ruleGrids  = { '': {} };
@@ -127,6 +128,7 @@ var undoStack = [], lastSnapKey = null, lastSnapAt = 0, dirty = false;
 var TYPE_GAP = 3000;             // ngừng quá 3 giây rồi gõ tiếp vào cùng ô = một bước Undo mới
 // Mở file khi tài liệu cũ chưa lưu: bản cũ nằm lại ở đáy undoStack ({snap, file}), nên Ctrl+Z về được tới nó. null = không có
 var openedOver = null;
+var oldRules = false;            // tài liệu mở từ file trước v12: bảng Kiểm tra luật nhắc các ô mà "Còn lại" giờ có thêm người duyệt (view-state)
 // Tab của module Luồng duyệt đang "cũ" (dữ liệu đổi từ lần vẽ cuối). renderAll/refreshView chỉ vẽ tab đang mở;
 // showTab vẽ tab cũ đúng lúc mở nó. mutate() đánh dấu tất cả khi commit vì mọi thay đổi dữ liệu đều đi qua đó.
 var staleTabs = { org:true, vline:true, rules:true, flow:true };
@@ -190,7 +192,7 @@ function undo(){
   var refocus = focusMark(), snap = undoStack.pop(), over = openedOver && openedOver.snap === snap ? openedOver : null;
   try { if (over) applyState(JSON.parse(snap)); else restore(snap); }
   catch(e){ msg(t('msgUndoErr')); return; }
-  if (over){ docFile = over.file; openedOver = null; }   // về lại tài liệu trước khi mở file -> lần Lưu sau cũng gợi ý đúng tên của nó
+  if (over){ docFile = over.file; oldRules = over.oldRules; openedOver = null; }   // về lại tài liệu trước khi mở file -> lần Lưu sau cũng gợi ý đúng tên của nó
   lastSnapKey = null; dirty = true;
   renderAll(); refocus(); msg(t(over ? 'msgUndoneOpen' : 'msgUndone'));
 }
@@ -217,13 +219,24 @@ function checkInvariants(){
   fcGroups.forEach(function(g){ if (g.cbqlns && !nodes.has(g.cbqlns)) bad.push('group cbqlns dangling ' + g.id); });
   fcs.forEach(function(f){ if (f.groupId && !gids.has(f.groupId)) bad.push('fc group dangling ' + f.id); });
   roleBoxes.forEach(function(r){ if (r.kind === 'node' && !nodes.has(r.nodeId)) bad.push('role node dangling ' + r.id); });
+  // Ô luật ở dạng chuẩn: box phải tồn tại, "Tất cả" đứng một mình, cờ self chỉ ở box lấy từ sơ đồ; Chung không có ô rỗng; CIG không có grid rỗng
+  var chartRoles = new Set(roleBoxes.filter(function(r){ return r.kind === 'node'; }).map(function(r){ return r.id; }));
   [ruleGrids, vlineGrids].forEach(function(fam){
+    if (!fam['']) bad.push('no common grid');
     Object.keys(fam).forEach(function(k){
       if (k && !cids.has(k)) bad.push('grid for missing cig ' + k);
-      FLOWS.forEach(function(fl){ COLS.forEach(function(c){
-        var a = (fam[k][fl] || {})[c];
-        if (a) SCOPES.forEach(function(s){ if (a[s] && a[s] !== VLINE && !rids.has(a[s])) bad.push('rule role dangling ' + a[s]); });
-      }); });
+      if (k && !Object.keys(fam[k]).length) bad.push('empty grid for cig ' + k);
+      Object.keys(fam[k]).forEach(function(fl){
+        if (!Object.keys(fam[k][fl]).length) bad.push('empty rule row ' + k + '/' + fl);
+        Object.keys(fam[k][fl]).forEach(function(c){
+          var a = fam[k][fl][c], used = cellScopes(a), at = k + '/' + fl + '/' + c;
+          if (FLOWS.indexOf(fl) < 0 || COLS.indexOf(c) < 0 || FIXED_CBQLNS[fl] === c) bad.push('rule outside the matrix ' + at);
+          if (!k && !used.length) bad.push('empty common cell ' + at);
+          if (a.ALL && used.length > 1) bad.push('All shares a cell ' + at);
+          used.forEach(function(s){ if (a[s] !== VLINE && a[s] !== NONE && !rids.has(a[s])) bad.push('rule role dangling ' + a[s]); });
+          Object.keys(a.self || {}).forEach(function(s){ if (!chartRoles.has(a[s])) bad.push('self flag without a chart box ' + at + '/' + s); });
+        });
+      });
     });
   });
   var vseen = new Set(), orgSeen = new Set();

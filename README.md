@@ -24,6 +24,7 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 ## 📄 Module Trình bày sơ đồ
 
 - **Trang in thật**: chọn khổ **A4 / A3 / A2**, **ngang / dọc**; sơ đồ tự co cho vừa trang (tắt được); tuỳ chọn **chiều cao trang tự động theo nội dung** (giữ bề rộng khổ giấy, in/PDF đúng kích thước đó). Lề, cỡ chữ, khoảng cách tính bằng mm nên màn hình = bản in.
+- **Báo trước khi in**: tự co cho vừa trang thì chữ cũng nhỏ theo. Khi chữ trong box in ra dưới **5 pt**, hoặc khi tắt tự co mà sơ đồ lớn hơn trang nên bị cắt, thanh công cụ và mục Trang hiện cỡ chữ thật trên giấy kèm cách sửa hợp với trang đó.
 - **Logo** dán mã SVG (tối đa 200.000 ký tự, hiện cố định 8 mm cao ở góc trái trên, đúng như bản gốc; logo là một ảnh nên script bên trong không chạy và không tải gì từ ngoài); **tiêu đề trang** đậm căn giữa; **khối mã văn bản** góc trái (Mã văn bản / Ngày áp dụng / Người soạn thảo / Người thẩm định / Người phê duyệt); **bảng màu cấp** góc phải (Đặc biệt → Cao cấp → T1…T5 → T6/T7/T8). Tiêu đề, giá trị và ghi chú dài thì tự xuống dòng, không tràn lề.
 - **Ngôn ngữ của nhãn in** (Mã văn bản, Ghi chú, tên cấp) là của tài liệu và lưu trong file, không đổi theo ngôn ngữ của người đang mở; chỉnh ở mục Trang.
 - **Ghi chú chữ cái**: khai báo danh sách A, B, C… kèm diễn giải; gán chữ cái cho từng box để hiện badge nhỏ ở góc trên-trái box, đúng như tài liệu sơ đồ tổ chức thông dụng.
@@ -42,7 +43,7 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 - Vẽ cây tổ chức theo cấp **ĐB (Đặc biệt) → CC (Cao cấp) → T1…T8**, mỗi box gồm 3 trường: *phòng/khối* (tự IN HOA), *chức danh*, *người phụ trách*; màu nền theo cấp.
 - Ràng buộc cấp: box con tối thiểu bằng cấp box cha (tự nâng cấp dưới khi đổi cấp cha).
 - Đánh dấu **★ CBQLNS** (cán bộ quản lý ngân sách) — nguồn để gán cho nhóm Fund Center và để đưa lên cây Ngành dọc.
-- Đánh dấu **nhánh** bằng dropdown trong panel: **Vận hành (VH) / Kinh doanh (SM) / Hỗ trợ (BO) / IT / Kế toán (KT)**. Một loại nhánh có thể gắn lên nhiều box; cả cây con kế thừa; box không nằm dưới nhánh nào tính là **Còn lại**. Badge nhánh tự đổi màu khi trùng màu cấp để không bị hòa lẫn.
+- Đánh dấu **nhánh** bằng dropdown trong panel: **Vận hành (VH) / Kinh doanh (SM) / Hỗ trợ (BO) / IT / Kế toán (KT)**. Một loại nhánh có thể gắn lên nhiều box; cả cây con kế thừa; CBQLNS không nằm dưới nhánh nào thì dùng luật **Còn lại**. Badge nhánh tự đổi màu khi trùng màu cấp để không bị hòa lẫn.
 - **Zoom mượt 20%–200%** quanh con trỏ (lăn chuột, nút −/＋/100%/Vừa màn hình; sơ đồ quá rộng thì "Vừa màn hình" thu tiếp tới khi thấy hết) + **minimap** góc trái tự co theo tỷ lệ sơ đồ, bấm/kéo để di chuyển nhanh.
 - Kéo nền để pan, **focus một nhánh**, thu gọn/bung cấp dưới từng box, ẩn sơ đồ/panel, **hoàn tác Ctrl+Z**.
 - **Bảng phân cấp** (mặc định thu gọn) tự cập nhật, cột thẳng hàng theo cấp.
@@ -54,11 +55,12 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 
 ### 3. 🧩 Định nghĩa luồng
 - **Ma trận luật**: hàng = 5 luồng (Xanh / Vàng / Đỏ / Tím / NNS), cột = TĐ1–TĐ4, TĐ*, PD. Ô **🔒 CBQLNS** cố định (Xanh ở PD, các luồng khác ở TĐ1).
-- **Box vai trò** kéo từ palette thả vào ô: box tự đặt (chức danh + người) hoặc **link từ sơ đồ tổ chức** (sửa bên sơ đồ là tự cập nhật). Box từ sơ đồ có trigger **"CBQLNS cấp dưới tự PD"**: nếu CBQLNS của nhóm nằm dưới box đó thì chính CBQLNS ký ở ô này thay vì đẩy lên.
+- **Box vai trò** kéo từ palette thả vào ô: box tự đặt (chức danh + người) hoặc **link từ sơ đồ tổ chức** (sửa bên sơ đồ là tự cập nhật). Tick **"Cấp dưới tự PD"** ngay trên box đã thả (chỉ có ở box lấy từ sơ đồ): nếu CBQLNS của nhóm nằm dưới box đó thì chính CBQLNS ký ở ô này thay vì đẩy lên. Tick nào chỉ áp cho ô đó.
+- Box cố định **"Không có bước này"**: thả vào ô, hoặc vào riêng một nhánh, khi luồng không cần bước đó. Nhờ vậy ô để trống vì **chưa định nghĩa** không còn giống ô trống vì **không cần**.
 - Toggle **Xử lý theo: Luồng | Ngành dọc** — hai bộ luật **độc lập hoàn toàn**, không trộn lẫn:
-  - **Luồng**: mỗi box thả vào ô mang phạm vi **Tất cả → Vận hành → Kinh doanh → Hỗ trợ → IT → Kế toán → Còn lại** (bấm nhãn để sang phạm vi kế tiếp còn trống). Một ô chứa 1 box "Tất cả" hoặc nhiều box mỗi nhánh một cái; ô đã đủ phạm vi thì app từ chối chứ không ghi đè; người duyệt chọn theo nhánh của CBQLNS nhóm đó.
+  - **Luồng**: mỗi box thả vào ô mang phạm vi **Tất cả → Vận hành → Kinh doanh → Hỗ trợ → IT → Kế toán → Còn lại** (bấm nhãn để sang phạm vi kế tiếp còn trống). Một ô chứa 1 box "Tất cả" hoặc nhiều box mỗi nhánh một cái; ô đã đủ phạm vi thì app từ chối chứ không ghi đè; người duyệt chọn theo nhánh của CBQLNS nhóm đó. **Còn lại** nhận mọi nhánh chưa có tên trong ô và CBQLNS không thuộc nhánh nào. Nhánh đang có nhóm FC mà ô chưa có người duyệt thì ô ghi rõ "Thiếu: …".
   - **Ngành dọc**: mỗi ô đúng 1 box, không có nhãn phạm vi. Palette có box cố định **"Ngành dọc của CBQLNS"** — thả vào ô nào thì ô đó resolve **theo từng nhóm** = cấp trên trực tiếp của CBQLNS nhóm đó trên cây Ngành dọc. Vẫn thả box thường cho các ô đặc thù.
-- **Nhóm chi phí (CIG — Commitment Item Group)**: mặc định CI-SM / CI-TE / CI-OP, thêm/xoá tuỳ ý. Mỗi CIG có thể có **bộ luật riêng** (nút "Đang định nghĩa cho: Chung | CI-…" phía trên ma trận; mở lần đầu sẽ clone từ "Chung", sau đó sửa độc lập).
+- **Nhóm chi phí (CIG — Commitment Item Group)**: mặc định CI-SM / CI-TE / CI-OP, thêm/xoá tuỳ ý. Mọi CIG **luôn theo luật Chung**; chọn một CIG phía trên ma trận rồi sửa ô nào thì **chỉ ô đó** tách riêng cho CIG ấy (nền vàng, ô đang theo Chung thì mờ), các ô khác vẫn nhận mọi thay đổi của Chung. Nút ↺ trên ô, hoặc "Theo Chung hết", đưa ô riêng về lại Chung.
 
 ### 4. 📗 Luồng duyệt
 - **Nhóm Fund Center** (mã FCG, tên, gán CBQLNS, toggle *1 luồng / Theo CIG*) và **Fund Center** (mã, tên, nhóm) — có lọc nhanh, nút **Copy** (TSV) và **Dán từ Excel** trên cả hai card:
@@ -68,11 +70,13 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
   - Dòng không gán được (tên trùng, không có box ★): dòng mới để trống, dòng cập nhật giữ người cũ, và **danh sách đầy đủ hiện ngay trong hộp dán** để rà từng dòng. Nút Copy xuất đúng các cột này (FC kèm mã nhóm); ô có ngoặc kép, tab, xuống dòng vẫn round-trip.
   - Dòng tiêu đề: app **đoán** (chỉ khi ô đầu **đúng** nhãn app xuất ra hoặc "Mã"/"Code") và hiện kết quả ở checkbox **"Dòng đầu là tiêu đề"** cạnh hộp dán; mã thật như `FCG01`, `FC 001`, `ID` không bao giờ bị nuốt, còn một mã trùng chữ "Code" thì bỏ tick là nhập được. Ngoặc kép chưa đóng thì báo dòng và không nhập gì.
 - **Bảng luồng duyệt** sinh tự động: mỗi nhóm × 5 luồng, người duyệt từng bước tính từ ma trận luật của chế độ đang chọn (Luồng: theo nhánh của CBQLNS; Ngành dọc: theo cây Ngành dọc). Nhóm bật "Theo CIG" được tách thành một khối cho mỗi CIG với bộ luật tương ứng.
-- Đầu bảng và bản copy ghi rõ đang tính theo **Luồng** hay **Ngành dọc**.
+- **Kết quả tự giải thích**: rê chuột vào một ô để xem vì sao ra người duyệt đó (luật Chung hay riêng của CIG, nhánh nào, theo box nào). Chỗ thiếu người duyệt ghi **chữ đỏ** nói rõ thiếu gì; "—" chỉ còn một nghĩa là luồng không có bước này.
+- **Kiểm tra luật**: nút ở đầu bảng cho biết còn bao nhiêu chỗ cần xem. Mở ra là danh sách: nhóm chưa có CBQLNS, ô thiếu người duyệt cho một nhánh, luồng chưa có PD, CBQLNS chưa có cấp trên trên cây Ngành dọc, FC chưa gán nhóm, một người ký nhiều bước, luật riêng của CIG đang không được dùng, mã trùng. Mỗi dòng có nút đi thẳng tới chỗ phải sửa.
+- Đầu bảng và bản copy ghi rõ đang tính theo **Luồng** hay **Ngành dọc**; copy khi còn thiếu người duyệt thì app nói còn mấy chỗ.
 - Xem gộp theo nhóm hoặc bung theo từng FC; **ô lọc nhanh** theo tên nhóm/FC; **copy bảng** dán thẳng vào Excel; **Ctrl+P in cả bảng** (hoặc phần đang lọc) trên A4 ngang, không cắt đôi một nhóm; nút ẩn khu nhập liệu để bảng chiếm trọn màn hình.
 
 ### 💾 Dữ liệu & xuất
-- **Lưu / Mở JSON** (schema **v11**): sơ đồ (kèm định biên, ghi chú, mô tả, vị trí kéo tay) + thiết lập trang in + cây Ngành dọc + nhóm/FC + box vai trò + hai bộ luật (theo CIG) + danh sách CIG trong 1 file. Dữ liệu **chỉ nằm trong file của bạn**, không lưu trên server. File bản cũ vẫn mở được (tự nâng cấp); file lưu bằng bản mới hơn sẽ có cảnh báo.
+- **Lưu / Mở JSON** (schema **v12**): sơ đồ (kèm định biên, ghi chú, mô tả, vị trí kéo tay) + thiết lập trang in + cây Ngành dọc + nhóm/FC + box vai trò + hai bộ luật (theo CIG) + danh sách CIG trong 1 file. Dữ liệu **chỉ nằm trong file của bạn**, không lưu trên server. File bản cũ vẫn mở được (tự nâng cấp) và ra đúng người duyệt như trước, trừ những ô mà "Còn lại" giờ nhận thêm nhánh: app báo số ô và liệt kê trong Kiểm tra luật. File lưu bằng bản mới hơn sẽ có cảnh báo.
 - **Lưu** trên Chrome / Edge mở hộp chọn nơi lưu (ghi đè file cũ được); đóng hộp hoặc ghi lỗi thì tài liệu vẫn được tính là chưa lưu. Trình duyệt khác tải file xuống. **Mở** file khác khi chưa lưu thì app hỏi trước, và Ctrl+Z ngay sau đó đưa tài liệu đang làm dở trở lại.
 - **Copy bảng** (TSV, dán vào Excel không vỡ cột) cho bảng phân cấp, bảng FCG/FC và bảng luồng duyệt.
 - **Xuất .drawio** (mở bằng [draw.io](https://app.diagrams.net) — giữ màu, vị trí, thuộc tính).
@@ -100,7 +104,8 @@ org-chart-builder/
 │   ├── index.html          # markup: header, landing + popup giới thiệu, module Luồng duyệt (4 tab), module Trình bày, toast
 │   ├── css/app.css         # toàn bộ style (cả rule in)
 │   ├── js/01…12-*.js       # mỗi section một file, nạp theo thứ tự: hằng số, i18n, state, model, render,
-│   │                       #   export, ngành dọc, luồng, luật, zoom, module Trình bày (11-doc.js), wiring
+│   │                       #   export, ngành dọc, luồng, bộ tra luật (08a-approval.js), luật, zoom,
+│   │                       #   module Trình bày (11-doc.js), wiring
 │   ├── js/vendor/          # jsPDF + svg2pdf (MIT) — chỉ nạp khi bấm "Tải PDF"
 │   └── fonts/              # Liberation Sans/Serif (SIL OFL) nhúng vào PDF
 ├── tests/                  # ba tầng: logic + fuzz trong Node (_node.mjs), hành vi UI và chất lượng bằng Playwright (_browser.mjs)
@@ -122,8 +127,8 @@ npm run check        # node --check từng file js/
 
 Ba tầng test (chi tiết trong `docs/ARCHITECTURE.md`):
 
-- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): nạp thẳng `js/01…11` vào một `vm` context với DOM giả, thay lớp vẽ bằng hàm rỗng. Kiểm tra mốc Save/undo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, engine luồng, và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo phải về đúng trạng thái trước, serialize → apply → serialize phải idempotent.
-- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `doc`, `landing`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được. Server test gửi đúng các header trong `public/_headers`.
+- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): nạp thẳng `js/01…11` vào một `vm` context với DOM giả, thay lớp vẽ bằng hàm rỗng. Kiểm tra mốc Save/undo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, bộ tra luật (gồm 160 file bản cũ ngẫu nhiên so với cách tính của bản cũ), và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo phải về đúng trạng thái trước, serialize → apply → serialize phải idempotent.
+- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `rules`, `doc`, `landing`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được. Server test gửi đúng các header trong `public/_headers`.
 - **Chất lượng** (`tests/quality.test.mjs`): mốc Save qua UI thật, **ngưỡng hiệu năng** với 2.000 FC (thao tác ở sơ đồ không dựng lại bảng đang ẩn, dưới 150 ms; xem theo FC × CIG chỉ dựng tối đa 2.500 dòng), dán mơ hồ qua UI, mở file JSON trùng ID / tham chiếu hỏng qua ô chọn file.
 
 CI: `.github/workflows/test.yml` chạy toàn bộ trên mỗi PR.
@@ -151,6 +156,9 @@ Deploy thủ công: `npx wrangler deploy`
 | Quay lại chọn module | Nút "⌂ Module" ở header; địa chỉ `#doc` / `#flow` mở thẳng module (bỏ qua landing) |
 | Thả box vai trò vào ô luật | Kéo ở tay nắm ⠿ trên card trong palette |
 | Đổi phạm vi của box đã thả | Bấm nhãn phạm vi trên chip (chế độ Luồng) |
+| Đưa một ô riêng của CIG về luật Chung | Nút ↺ trên ô đó |
+| Xem vì sao ra người duyệt | Rê chuột vào ô trong bảng luồng duyệt |
+| Tìm mọi chỗ còn thiếu người duyệt | Nút "Kiểm tra luật" ở đầu bảng luồng duyệt |
 | Nhập FCG hàng loạt | "Dán từ Excel" trên card Nhóm Fund Center (Mã ⇥ Tên ⇥ Tên người CBQLNS) |
 | Nhập Fund Center hàng loạt | "Dán từ Excel" trên card Fund Center (Mã ⇥ Tên ⇥ Tên nhóm ⇥ Mã nhóm; mã FC đã có thì cập nhật) |
 

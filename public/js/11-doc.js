@@ -351,7 +351,8 @@ function buildDocSvg(forExport, font){
   var pageH = doc.autoH ? Math.max(P.h, Math.ceil(chartTop + chartH * s + M)) : P.h;
   svg.setAttribute('viewBox', '0 0 ' + P.w + ' ' + pageH); bg.setAttribute('height', pageH);
   g.setAttribute('transform', 'translate(' + tx + ' ' + chartTop + ') scale(' + s + ')');
-  docView = { scale:s, tx:tx, ty:chartTop, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:pageH, chartW:chartW, blocks:blocks };
+  docView = { scale:s, tx:tx, ty:chartTop, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:pageH, chartW:chartW, blocks:blocks,
+              wide: availW / chartW <= s, cut: chartW * s > P.w + 0.1 || chartTop + chartH * s > pageH + 0.1 };   // wide: bề ngang là chỗ đang thiếu; cut: có phần nằm ngoài trang
 
   // đường kẻ hàng hướng dẫn khi đang kéo box đổi hàng (chỉ trên màn hình)
   if (!forExport && docRowDrag){
@@ -505,8 +506,27 @@ function renderDoc(){
   var host = $('docPage');
   if (!host) return;
   host.innerHTML = ''; host.appendChild(buildDocSvg(false));
-  applyDZoom();
+  applyDZoom(); renderDocNote();
 }
+/* ---------- chữ in ra giấy có đọc được không ---------- */
+// "Tự co cho vừa trang" co cả chữ. Cỡ thật trên giấy = cỡ gốc của tên trong box (2,9 mm) × tỉ lệ co, đổi ra pt; dưới 5 pt thì coi là khó đọc.
+var MIN_PRINT_PT = 5;
+function printedPt(){ return 2.9 * docView.scale * 72 / 25.4; }
+// Trang đang hiện có vấn đề khi in -> { tag, note }: chữ quá nhỏ (kèm cách sửa hợp với chiều đang thiếu chỗ), hoặc sơ đồ bị cắt vì đã tắt tự co. null = ổn
+function docIssue(){
+  if (!docView.pos.size) return null;
+  if (docView.cut) return { tag:t('docCut'), note:t('docCutNote') };
+  if (printedPt() >= MIN_PRINT_PT) return null;
+  var pt = printedPt().toLocaleString(LANG === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits:1 });
+  var fixes = [doc.page !== 'A2' && 'fixPaper', docView.wide && doc.orient === 'P' && 'fixLand', docView.wide && 'fixStack', !docView.wide && 'fixAuto'].filter(Boolean);
+  return { tag:tf('docTiny', { pt:pt }), note:tf('docTinyNote', { pt:pt, fixes:fixes.map(t).join('; ') }) };
+}
+function renderDocNote(){                                // nút nhắc trên thanh công cụ + dòng giải thích trong mục Trang
+  var x = docIssue(), b = $('docWarn'), h = $('dpWarn');
+  b.hidden = !x; if (x){ b.textContent = '⚠ ' + x.tag; b.title = x.note; }
+  if (h){ h.hidden = !x; h.textContent = x ? x.note : ''; }
+}
+function docNoteTail(){ var x = docIssue(); return x ? ' · ' + x.note : ''; }     // nhắc lại ngay sau khi in / tải PDF
 function renderDocAll(){ renderDoc(); renderDPanel(); renderDPage(); }
 // Chọn box trong module trình bày (select() chuyển sang đây khi MOD === 'doc')
 function dSelect(id, focusInput){
@@ -627,6 +647,7 @@ function renderDPage(){
       '<div class="row2"><div><label>' + t('lblPage') + '</label>' + sel1('dpPage', [['A4', 'A4'], ['A3', 'A3'], ['A2', 'A2']], doc.page) + '</div>'
     + '<div><label>' + t('lblOrient') + '</label>' + sel1('dpOrient', [['L', t('orientL')], ['P', t('orientP')]], doc.orient) + '</div></div>'
     + '<div class="ck"><input type="checkbox" id="dpAutoH"><label for="dpAutoH" style="margin:0">' + t('ckAutoH') + '</label></div>'
+    + '<div id="dpWarn" class="hint warn" hidden></div>'
     + '<div class="row2"><div><label>' + t('lblFont') + '</label>' + sel1('dpFont', [['app', t('fontApp')], ['arial', 'Arial'], ['times', 'Times New Roman']], doc.font) + '</div>'
     + '<div><label>' + t('lblScheme') + '</label>' + sel1('dpScheme', [['classic', t('schemeClassic')], ['pastel', t('schemePastel')]], doc.scheme) + '</div></div>'
     + (doc.font === 'app' ? '' : '<div class="hint" style="margin-top:4px">' + t('fontHint') + '</div>')
@@ -665,7 +686,7 @@ function renderDPage(){
     var ck = $('dps_' + s[0]); ck.checked = !!doc.show[s[0]];
     ck.onchange = function(){ docSet('show', function(){ doc.show[s[0]] = ck.checked; }); };
   });
-  renderDNotes();
+  renderDNotes(); renderDocNote();
   $('dpAddNote').onclick = function(){
     mutate(null, function(){
       var used = doc.notes.map(function(x){ return x.key; }), k = 'A';
@@ -731,7 +752,11 @@ function cancelRowDrag(d){                                           // pointerc
 }
 
 /* ---------- in / PDF ---------- */
-function docPrint(){ setPrintPage(); window.print(); }     // khổ giấy: setPrintPage() ở 12-wiring (dùng chung với Ctrl+P)
+function docPrint(){                                     // khổ giấy: setPrintPage() ở 12-wiring (dùng chung với Ctrl+P)
+  var x = docIssue();
+  setPrintPage(); window.print();
+  if (x) msg(x.note);
+}
 var _pdfLibs = null, _pdfFonts = {}, _localFonts = {}, _pdfFaces = {};
 function netErr(what){ var e = new Error('không tải được ' + what); e.net = true; return e; }   // lỗi mạng: báo riêng, bấm lại là thử lại
 var PDF_FONT_FILES = { DocSans:'LiberationSans', DocSerif:'LiberationSerif' };
@@ -820,7 +845,7 @@ function docPdf(){
     .catch(function(e){ if (!local) throw e; local = null; return loadPdfFont(F.pdf).then(render); })   // font máy không đọc được (định dạng lạ) -> Liberation
     .then(function(pdf){
       pdf.save((doc.header.trim() || 'org-chart') + '.pdf');
-      msg(local ? tf('msgPdfDoneLocal', { f:F.local }) : F.local ? tf('msgPdfDoneSubst', { f:F.local }) : t('msgPdfDone'));
+      msg((local ? tf('msgPdfDoneLocal', { f:F.local }) : F.local ? tf('msgPdfDoneSubst', { f:F.local }) : t('msgPdfDone')) + docNoteTail());
     })
     .catch(function(e){                                           // mở thẳng index.html từ máy (file:) thì trình duyệt không cho đọc file font
       console.error(e); msg(t(!(e && e.net) ? 'msgPdfFail' : location.protocol === 'file:' ? 'msgPdfFile' : 'msgPdfNet'));
