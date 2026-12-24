@@ -39,20 +39,22 @@ async function part(name, fn){
   const ready = () => page.evaluate(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok))).then(() => 1));
   // bản deploy của trang đang mở: của index.html và của từng file js đã chạy
   const build = () => page.evaluate(() => { const b = new Set([document.querySelector('meta[name=build]').content].concat(window.__builds)); return [...b].join('+') + ' x' + window.__builds.length + (document.getElementById('ver').textContent ? '' : ' no version'); });
-  const stored = (want) => page.evaluate(async (w) => { for (let i = 0; i < 80; i++){ const r = await (await caches.open('orgbuilder')).match('./'); if (r && (await r.text()).includes('content="' + w + '"')) return; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('the stored copy never became ' + w); }, want);
+  const stored = (want) => page.evaluate(async (w) => { for (let i = 0; i < 300; i++){ const r = await (await caches.open('orgbuilder')).match('./'); if (r && (await r.text()).includes('content="' + w + '"')) return; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('the stored copy never became ' + w); }, want);
   try { await fn({ S, page, url, ready, build, stored }); } catch (e) { check(name + ': ran to the end', false, e.message.split('\n')[0]); }
   await ctx.close(); srv.closeAllConnections(); srv.close();
 }
 const N = FILES.filter(f => /^js\/(?!vendor\/)/.test(f)).length;
+const until = async (ok) => { for (let i = 0; i < 600 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); };      // chờ tới khi đúng, không chờ một số ms cố định: máy CI chậm hơn máy này
 
 await Promise.all([
 part('offline', async ({ S, page, url, ready, build }) => {
   await page.goto(url + '#flow'); await ready();
   const kept = await page.evaluate(() => caches.open('orgbuilder').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname.slice(1)))), online = await build();
   check('the first visit stores the whole app on this machine', online === 'v1 x' + N && kept.length === FILES.length && FILES.every(f => kept.includes(f === './' ? '' : f)), online + ', ' + kept.length + ' files');
-  await page.evaluate(() => { addRoot(); mutate(null, () => { nodes.get(rootIds[0]).title = 'Tổng giám đốc'; doc.header = 'OFFLINE'; }); return new Promise(ok => setTimeout(ok, 1300)); });
+  await page.evaluate(() => { addRoot(); mutate(null, () => { nodes.get(rootIds[0]).title = 'Tổng giám đốc'; doc.header = 'OFFLINE'; }); });
+  await page.waitForFunction(() => drafts.timer === null && draftId !== null); await page.evaluate(() => draftStore('readonly', st => st.count()));      // nháp đã nằm trong kho
   S.down = true; S.log.length = 0;
-  await page.goto(url + 'index.html'); const off = await build(), card = await page.evaluate(() => new Promise(ok => setTimeout(ok, 300)).then(() => !document.getElementById('draftCard').hidden));
+  await page.goto(url + 'index.html'); const off = await build(), card = await page.waitForFunction(() => !document.getElementById('draftCard').hidden).then(() => true, () => false);
   check('server unreachable: the app opens from the stored copy, and still offers the unsaved work', off === 'v1 x' + N && card, off + ', draft offered: ' + card);
   await page.click('#draftRows button'); await page.evaluate(() => { showModule('doc'); });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bPdf')]), pdf = fs.readFileSync(await dl.path());
@@ -61,26 +63,28 @@ part('offline', async ({ S, page, url, ready, build }) => {
   S.down = false; const other = await page.evaluate(() => fetch('nothing-here.txt').then(r => r.status)); check('anything that is not a file of the app goes straight to the server', other === 404 && S.log.includes('GET /nothing-here.txt'), String(other));
 }),
 part('new version', async ({ S, page, url, ready, build, stored }) => {
+  const asked = () => S.log.filter(x => /^HEAD /.test(x)).length;
+  const compare = () => page.context().serviceWorkers()[0].evaluate(() => refresh().catch(() => {}));       // một lượt so sánh nữa, chờ được tới lúc nó xong hẳn
   await page.goto(url + '#flow'); await ready(); S.log.length = 0;
-  await page.reload(); await page.waitForFunction(() => document.readyState === 'complete'); await page.waitForTimeout(700);
-  const quiet = S.log.filter(x => /^GET \/(fonts|js\/vendor)\//.test(x)).length, asked = S.log.filter(x => /^HEAD /.test(x)).length;
-  check('nothing new on the server: the stored copy is compared, not downloaded again', !quiet && asked === FILES.length, asked + ' HEAD, ' + quiet + ' downloads');
+  await page.reload(); await until(() => asked() >= FILES.length); const onOpen = asked(); await compare();
+  const quiet = S.log.filter(x => /^GET \/(fonts|js\/vendor)\//.test(x)).length;
+  check('nothing new on the server: the stored copy is compared, not downloaded again', !quiet && onOpen === FILES.length, onOpen + ' HEAD, ' + quiet + ' downloads');
   S.build = 'v2'; await page.reload(); const now = await build(); check('a new version on the server shows on the very next load, never the stored one', now === 'v2 x' + N, now);
   await stored('v2'); S.down = true; await page.reload(); const off = await build(); check('and it replaces the stored copy: unreachable again, the new version opens', off === 'v2 x' + N, off);
-  S.down = false; S.build = 'v3'; S.bad = (p) => /Serif-Bold\.ttf/.test(p) ? 500 : 0; await page.reload(); const half = await build(); await page.waitForTimeout(900);
+  S.down = false; S.build = 'v3'; S.bad = (p) => /Serif-Bold\.ttf/.test(p) ? 500 : 0; await page.reload(); const half = await build(); await compare();
   S.down = true; await page.reload(); const kept = await build(); check('when one file of a newer version cannot be fetched, the stored copy stays whole: no mix of two versions', half === 'v3 x' + N && kept === 'v2 x' + N, half + ' then ' + kept);
   S.down = false; S.bad = () => 503; await page.reload(); const err = await build(); check('a server that answers with an error counts as unreachable', err === 'v2 x' + N, err);
 }),
 part('cut off while loading', async ({ S, page, url, ready, build, stored }) => {
   S.sw = (x) => x + "\nself.addEventListener('message', e => { if (e.data === 'a while later'){ cutAt -= AFTER_CUT; e.ports[0].postMessage(1); } });"; await page.goto(url + '#flow'); await ready(); S.build = 'v2'; S.cut = /\/app\/flow\.js$/; S.opened = 0;
-  await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 5000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]);
+  await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 15000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]);
   check('the connection drops while a newer version is loading: the stored copy opens instead, no mix of two versions', one === 'v1 x' + N && S.opened === 1, one + ', asked the server for the page ' + S.opened + ' time(s)');
   S.cut = null; await page.reload(); await stored('v2'); await page.reload(); const two = await build(); check('and the newer version opens as soon as it has been stored', two === 'v2 x' + N && S.opened === 1, two + ', ' + S.opened + ' time(s)');
   S.build = 'v3'; await page.evaluate(() => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => ok(1); navigator.serviceWorker.controller.postMessage('a while later', [c.port2]); })); await page.reload(); const three = await build(); check('and a while later pages come from the server again', three === 'v3 x' + N && S.opened === 2, three + ', ' + S.opened + ' time(s)');
 }),
 part('cut off at the first script', async ({ S, page, url, ready, build }) => {              // boot.js không phải module: sw.js trả lời thay nó bằng lệnh mở lại trang
   await page.goto(url + '#flow'); await ready(); S.build = 'v2'; S.cut = /\/js\/boot\.js$/; S.opened = 0;
-  await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 5000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]);
+  await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 15000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]);
   check('the same when the very first script is the one that is lost', one === 'v1 x' + N && S.opened === 1 && page.url().endsWith('#flow'), one + ', ' + S.opened + ' time(s), ' + page.url());
 }),
 part('shorter list', async ({ S, page, url, ready }) => {                                      // bản cũ có một file mà bản mới đã bỏ

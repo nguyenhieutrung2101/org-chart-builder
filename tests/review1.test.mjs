@@ -136,9 +136,10 @@ check('#7 palette dragstart/dragend toggle body.rdrag', c7.viaEvents === true, S
 // ---------- #8 newer-file warning via loadJSON ----------
 const c8 = await page.evaluate(async () => {
   const mk = (o) => new File([JSON.stringify(o)], 'x.json', { type: 'application/json' });
-  loadJSON(mk({ v: 13, roots: [] })); await new Promise(r => setTimeout(r, 100));
-  const t11 = document.getElementById('msg').textContent;
-  loadJSON(mk({ v: 11, roots: [] })); await new Promise(r => setTimeout(r, 100));
+  const text = () => document.getElementById('msg').textContent, said = async (was) => { for (let i = 0; i < 250 && text() === was; i++) await new Promise(r => setTimeout(r, 20)); };
+  let was = text(); loadJSON(mk({ v: 13, roots: [] })); await said(was);
+  const t11 = text();
+  loadJSON(mk({ v: 11, roots: [] })); await said(t11);
   const t10 = document.getElementById('msg').textContent;
   return { t11, t10, exp11: tf('msgNewerFile', { v: 13, s: 12 }), exp10: t('msgOpened') };
 });

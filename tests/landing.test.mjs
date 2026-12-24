@@ -57,8 +57,8 @@ check('new box pops in', await ev(() => document.querySelector('#canvas .node').
 const flash = await ev(() => { const a = rootIds[0]; addChild(a); const c = nodes.get(a).children[0]; select(a); const el = document.querySelector('#canvas .node[data-id="' + a + '"]'); return { flash: el.classList.contains('flash'), childPop: document.querySelector('#canvas .node[data-id="' + c + '"]').classList.contains('pop'), anim: V.anim }; });
 check('selecting an existing box flashes it; animNext consumed (no re-flash on later re-render)', flash.flash && flash.childPop && flash.anim === null, JSON.stringify(flash));
 const gone = await ev(() => { const a = rootIds[0], c = nodes.get(a).children[0]; select(c); delNode(c); return { ghost: document.querySelectorAll('#canvas .node.gone').length, live: document.querySelectorAll('#canvas .node:not(.gone)').length }; });
-await page.waitForTimeout(350);
-check('deleted box leaves a fading ghost that is removed afterwards', gone.ghost === 1 && gone.live === 1 && (await ev(() => document.querySelectorAll('#canvas .node.gone').length)) === 0, JSON.stringify(gone));
+const cleared = await page.waitForFunction(() => !document.querySelector('#canvas .node.gone'), null, { timeout: 5000 }).then(() => true, () => false);
+check('deleted box leaves a fading ghost that is removed afterwards', gone.ghost === 1 && gone.live === 1 && cleared, JSON.stringify(gone));
 check('minimap viewport box eases (transition on left/top)', await ev(() => /left/.test(getComputedStyle(document.getElementById('miniView')).transitionProperty)));
 
 // ---- chip: đáp khi thả, lật nhãn khi xoay phạm vi; ô ma trận pulse khi rê qua ----

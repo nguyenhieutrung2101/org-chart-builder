@@ -4,7 +4,8 @@ import { openApp, withNames, finish } from './_browser.mjs';
 const { browser, url, page: first, close } = await openApp(); await first.close();
 const R = []; const check = (n, ok, x) => R.push((ok ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  → ' + x : ''));
 const errors = [];
-const seed = () => { addRoot(); const r = rootIds[0]; mutate(null, () => { const n = nodes.get(r); n.title = 'Tổng giám đốc'; n.person = 'An'; fcs.push({ id: 'f1', code: 'F1', name: 'Quỹ 1', groupId: null }); }); };
+// Đổi tab ngay trong cùng một lệnh: nháp ghi lại tab đang mở lúc nó được ghi, tức một giây sau khi sửa, còn máy bận thì hai lệnh có thể cách nhau lâu hơn thế
+const seed = (tab) => { addRoot(); const r = rootIds[0]; mutate(null, () => { const n = nodes.get(r); n.title = 'Tổng giám đốc'; n.person = 'An'; fcs.push({ id: 'f1', code: 'F1', name: 'Quỹ 1', groupId: null }); }); if (tab) showTab(tab); };
 
 // Một trình duyệt riêng: tab(hash) mở một tab mới trong đó; recs(p) = các bản nháp đang có; settled(p) = chờ nháp ghi xong
 async function part(name, fn, init){
@@ -14,7 +15,7 @@ async function part(name, fn, init){
   if (init) await ctx.addInitScript(init);
   const tab = async (hash) => { const p = withNames(await ctx.newPage()); p.on('pageerror', e => errors.push(name + ': ' + e.message)); p.on('dialog', d => d.accept()); await p.goto(url + 'index.html' + (hash == null ? '#flow' : hash)); await p.evaluate(() => draftOffer().then(renderDrafts)); return p; };
   const recs = (p) => p.evaluate(() => draftStore('readonly', st => st.getAll()).then(a => a.map(d => ({ id: d.id, name: d.name, txt: d.txt }))));
-  const settled = (p) => p.waitForFunction(() => drafts.timer === null && (draftId !== null) === dirty).then(() => p.waitForTimeout(60));
+  const settled = (p) => p.waitForFunction(() => drafts.timer === null && (draftId !== null) === dirty).then(() => p.evaluate(() => draftStore('readonly', st => st.count())));   // lượt đọc này xếp hàng sau lượt ghi
   const card = (p) => p.evaluate(() => ({ shown: !document.getElementById('draftCard').hidden, rows: [...document.querySelectorAll('#draftRows .draftRow')].map(r => r.querySelector('b').textContent + ' | ' + r.querySelector('span').textContent) }));
   try { await fn({ tab, recs, settled, card }); } catch (e) { check(name + ' ran to the end', false, e.message.split('\n')[0]); }
   await ctx.close();
@@ -22,7 +23,7 @@ async function part(name, fn, init){
 
 await Promise.all([
 part('Khôi phục', async ({ tab, recs, settled, card }) => {
-  const a = await tab(); const none = await card(a); await a.evaluate(seed); await a.evaluate(() => { showTab('flow'); }); await settled(a);
+  const a = await tab(); const none = await card(a); await a.evaluate(seed, 'flow'); await settled(a);
   const kept = await recs(a), same = await a.evaluate((x) => JSON.stringify(serializeAll()) === x, kept[0] && kept[0].txt), want = await a.evaluate(() => JSON.stringify(serializeAll()));
   check('an unsaved change is copied to the browser store within about a second; nothing is asked while nothing was left behind', !none.shown && kept.length === 1 && same, JSON.stringify([none, kept.length]));
   await a.close();                                                                       // tab chết, không kịp hỏi gì

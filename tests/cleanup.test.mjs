@@ -47,7 +47,7 @@ check('copyText double-fallback shows blocked toast', fallback.toast.includes(fa
 
 // 5. zoom still works without applyZoom
 const z = await page.evaluate(async () => {
-  animateZoomTo(1.4); await new Promise(r => setTimeout(r, 400)); const a = zoom;
+  animateZoomTo(1.4); for (let i = 0; i < 300 && Math.abs(zoom - 1.4) > 0.005; i++) await new Promise(r => requestAnimationFrame(r)); const a = zoom;   // đếm khung hình, không đếm ms
   fitZoom(); const b = zoom;
   return { a, b, hasApplyZoom: typeof window.applyZoom };
 });

@@ -37,10 +37,10 @@ check('three org mutations with 2,000 FCs never rebuild the hidden FC table or r
 check('three org mutations with 2,000 FCs take under 150 ms in total (chart re-render only)', ms < 150, ms + ' ms');
 check('opening the stale flow tab renders it exactly once; reopening without changes does not re-render', nShow.fcs === 1 && nShow.res === 1 && nAgain.fcs === 0 && nAgain.res === 0 && tab.rows === 2000 && !tab.stale, JSON.stringify([nShow, nAgain, tab]));
 await page.fill('#fcFilter', 'FC1999'); await took();
-await page.evaluate(() => { const inp = document.querySelector('#fcTbody tr input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
-await page.waitForTimeout(300);
+await page.evaluate(() => { const inp = document.querySelector('#fcTbody tr input'); inp.focus(); for (let i = 0; i < 3; i++){ inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); } });
+await page.waitForTimeout(600);
 const nTyped = await took(), typed = await ev(() => ({ code: fcs[1999].code, dirty }));
-check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', nTyped.fcs === 0 && nTyped.res === 1 && typed.code === 'FC1999X' && typed.dirty, JSON.stringify([nTyped, typed]));
+check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', nTyped.fcs === 0 && nTyped.res === 1 && typed.code === 'FC1999XXX' && typed.dirty, JSON.stringify([nTyped, typed]));
 await cdp.send('Profiler.stopPreciseCoverage'); await cdp.detach();
 
 // ---- bảng luồng duyệt lớn: xem theo FC × tách CIG với 2.000 FC = 30.000 dòng dữ liệu -> chỉ dựng tối đa RES_ROW_CAP, lọc chọn dữ liệu trước khi vẽ, Copy vẫn đủ ----
