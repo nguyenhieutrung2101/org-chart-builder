@@ -7,6 +7,9 @@ const R = []; const check = (n, ok, x) => R.push((ok ? 'PASS' : 'FAIL') + '  ' +
 const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
+// Giá trị trước / sau của một khoá trong bước lịch sử mới nhất (xem docMap ở 03a-history.js)
+const stepOf = (A, key) => { const c = A.undoStack[A.undoStack.length - 1].ch.find(x => x[0] === key); return c && { from: JSON.parse(c[1]), to: JSON.parse(c[2]) }; };
+
 // ---------- mốc Save / dirty / undo ----------
 {
   const A = loadApp();
@@ -19,9 +22,11 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
   check('saveJSON clears dirty and resets the coalescing key', A.dirty === false && A.lastSnapKey === null && A.downloads.length === 1);
   A.mutate('e:' + id + ':c', () => { A.nodes.get(id).title = 'After save'; });
   check('REGRESSION: editing the same field right after Save makes the document dirty again', A.dirty === true);
-  check('and the first edit after Save snapshots the saved state (undo boundary)', A.undoStack.length === snapsBefore + 1 && JSON.parse(A.undoStack[A.undoStack.length - 1]).roots[0].title === 'Before save 2');
+  check('and the first edit after Save is an undo step of its own (undo boundary = the saved state)', A.undoStack.length === snapsBefore + 1 && stepOf(A, 'n/' + id).from.title === 'Before save 2');
   A.undo();
-  check('undo returns to the saved state and leaves the document dirty', A.nodes.get(id).title === 'Before save 2' && A.dirty === true);
+  check('undo back to exactly what was saved: nothing is unsaved any more; one step further back, or forward again, is unsaved', A.nodes.get(id).title === 'Before save 2' && A.dirty === false
+    && (A.undo(), A.nodes.get(id).title === '' && A.dirty) && (A.redo(), !A.dirty) && (A.redo(), A.nodes.get(id).title === 'After save' && A.dirty));
+  A.undo();
   Object.keys(A.staleTabs).forEach(k => { A.staleTabs[k] = false; }); A.mutate(null, () => { A.nodes.get(id).person = 'p'; });
   check('every committed change marks all flow tabs stale (hidden tabs re-render on entry)', Object.values(A.staleTabs).every(Boolean), JSON.stringify(A.staleTabs));
   check('mutate returns the callback result', A.mutate(null, () => 42) === 42);
@@ -220,27 +225,47 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 // ---------- Transaction + history: lỗi ở mức history 0 / 59 / 60, gộp phím, no-op — so NỘI DUNG stack, không chỉ độ dài ----------
 {
   const A = loadApp(); A.addRoot(); const id = A.rootIds[0];
-  const hist = () => A.undoStack.join('\u0001') + '|' + A.undoStack.length;
+  const hist = () => JSON.stringify(A.undoStack), MAX = A.UNDO_MAX;
   const failing = (key) => { try { A.mutate(key, () => { A.nodes.get(id).title = 'broken'; throw new Error('boom'); }); } catch (e) {} };
   const badInv = () => { try { A.mutate(null, () => { A.fcs.push({ id: 'fX', code: 'X', name: '', groupId: 'nope' }); }); } catch (e) {} };
   const results = [];
-  [0, 59, 60].forEach(level => {
+  [0, MAX - 1, MAX].forEach(level => {
     A.undoStack.length = 0; A.lastSnapKey = null;
     for (let i = 0; i < level; i++) A.mutate(null, () => { A.nodes.get(id).person = 'p' + i; });
     const docBefore = stable(A.serializeAll()), h = hist(), d = A.dirty;
     failing(null); const afterThrow = hist() === h && stable(A.serializeAll()) === docBefore && A.dirty === d;
     badInv();      const afterInv = hist() === h && stable(A.serializeAll()) === docBefore && A.dirty === d;
-    A.mutate('e:t', () => { A.nodes.get(id).title = 'a'; }); const h2 = hist();
-    failing('e:t'); const coalescedFail = hist() === h2 && A.nodes.get(id).title === 'a';
-    A.mutate('e:t', () => { A.nodes.get(id).title = 'ab'; }); const coalesced = hist() === h2;
+    const was = A.nodes.get(id).title, x = 'a' + level; A.mutate('e:t', () => { A.nodes.get(id).title = x; }); const h2 = hist(), n2 = A.undoStack.length;
+    failing('e:t'); const coalescedFail = hist() === h2 && A.nodes.get(id).title === x;
+    A.mutate('e:t', () => { A.nodes.get(id).title = x + 'b'; }); const s = stepOf(A, 'n/' + id), coalesced = A.undoStack.length === n2 && s.from.title === was && s.to.title === x + 'b';
     results.push({ level, len: A.undoStack.length, afterThrow, afterInv, coalescedFail, coalesced });
   });
-  check('TRANSACTION: at history 0 / 59 / 60 a throw or an invariant failure leaves the undo stack byte-identical (no lost oldest entry), document and dirty unchanged; coalesced keys still coalesce',
-    results.every(r => r.afterThrow && r.afterInv && r.coalescedFail && r.coalesced) && results[2].len === 60 && results[1].len === 60, JSON.stringify(results));
+  check('TRANSACTION: with an empty, almost full and full history a throw or an invariant failure leaves the undo stack byte-identical (no lost oldest entry), document and dirty unchanged; coalesced keys still coalesce',
+    results.every(r => r.afterThrow && r.afterInv && r.coalescedFail && r.coalesced) && results[2].len === MAX && results[1].len === MAX, JSON.stringify(results));
   A.saveJSON(); const h3 = hist(), k3 = A.lastSnapKey;
   A.mutate(null, () => {});                                               // không đổi gì
-  A.mutate('e:t', () => { A.nodes.get(id).title = 'ab'; });               // gán lại đúng giá trị cũ = cũng không đổi gì
+  A.mutate('e:t', () => { A.nodes.get(id).title += ''; });                 // gán lại đúng giá trị cũ = cũng không đổi gì
   check('a no-op mutation leaves history, dirty and the coalescing key untouched', hist() === h3 && A.dirty === false && A.lastSnapKey === k3);
+}
+
+// ---------- Đợt 3a: Làm lại (Redo), bước lịch sử chỉ giữ phần đã đổi, thông báo nói nơi vừa đổi ----------
+{
+  const A = loadApp(); A.setLang('vi'); A.addRoot(); const id = A.rootIds[0], title = (x, key) => A.mutate(key || null, () => { A.nodes.get(id).title = x; }), now = () => A.nodes.get(id).title, said = () => A.toasts[A.toasts.length - 1];
+  title('một'); title('hai'); A.undo(); A.undo(); const back = now(); A.redo(); const r1 = now(); A.redo(); const r2 = now(), s2 = said(); A.redo();
+  check('REDO brings undone steps back one by one and says when there is nothing left', back === '' && r1 === 'một' && r2 === 'hai' && s2 === A.t('msgRedone') && said() === A.t('msgNoRedo') && now() === 'hai', JSON.stringify([back, r1, r2, s2, said()]));
+  A.undo(); A.select(id); A.setCurCig(''); A.mutate(null, () => {}); A.redo(); const kept = now();
+  A.undo(); title('ba'); A.redo();
+  check('looking around or a click that changes nothing keeps Redo; a real edit after Undo ends it', kept === 'hai' && now() === 'ba' && said() === A.t('msgNoRedo'));
+  A.saveJSON(); const n = A.undoStack.length; title('ba x', 'e:1'); const mid = [A.undoStack.length, A.dirty].join(); title('ba', 'e:1');
+  check('typing and then deleting it again leaves no undo step and nothing unsaved', mid === (n + 1) + ',true' && A.undoStack.length === n && !A.dirty);
+  A.mutate(null, () => { for (let i = 0; i < 3000; i++) A.fcs.push({ id: 'x' + i, code: 'FC' + i, name: 'Fund ' + i, groupId: null }); });
+  A.mutate(null, () => { A.fcs[7].name = 'Đổi tên'; }); const size = JSON.stringify(A.undoStack[A.undoStack.length - 1]).length;
+  check('one edit in a document of 3,000 Fund Centers is a history step of under 300 characters (only what changed)', size < 300, size + ' chars');
+  A.curTab = 'org'; A.undo(); const far = said(); A.curTab = 'flow'; A.redo(); const near = said();
+  A.mutate(null, () => { A.roleBoxes.push({ id: 'r1', kind: 'free', title: 'CFO', person: '' }); }); A.setCurCig('c1'); A.dropRole('Đỏ', 'PD', 'r1'); A.curTab = 'rules'; A.setCurCig(''); A.undo(); const cell = said(); A.setCurCig('c1'); A.redo(); const cell2 = said();
+  check('Undo / Redo name the place when the change is not on the screen that is open (another tab, another CIG)', far === 'Đã hoàn tác · Luồng duyệt' && near === 'Đã làm lại' && cell === 'Đã hoàn tác · Định nghĩa luồng (CI-SM)' && cell2 === 'Đã làm lại', [far, near, cell, cell2].join(' | '));
+  const doc0 = stable(A.serializeAll()), len = A.undoStack.length; A.undoStack.push({ ch: [['focus', '"nope"', 'null']] }); A.undo();
+  check('a step that would break the document is not applied: everything stays, and it says so', stable(A.serializeAll()) === doc0 && A.undoStack.length === len + 1 && said() === A.t('msgUndoErr') && A.checkInvariants().length === 0, said());
 }
 
 // ---------- Review 4 / R1: kéo box đổi hàng là GESTURE — xem trước trong view-state, thả mới ghi đúng một transaction ----------
@@ -382,7 +407,10 @@ const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
   A.loadJSON(file('C.json', { v: 11, roots: [{ id: 'n1', t: 'CC', title: 'C' }], cigs: [] })); await wait();
   const opened = { title: A.nodes.get('n1').title, dirty: A.dirty, name: A.docFile.name, u: A.undoStack.length };
   A.mutate(null, () => { A.nodes.get('n1').title = 'C sửa'; }); A.undo(); const step1 = A.nodes.get('n1').title; A.undo();
-  check('REGRESSION B1: opening a file over unsaved work keeps that work one Ctrl+Z away (its file name too); with nothing unsaved there is nothing to undo', clean.u === 0 && clean.name === 'B.json' && opened.title === 'C' && !opened.dirty && opened.name === 'C.json' && opened.u === 1 && step1 === 'C' && A.nodes.get('n1').title === 'B đang làm dở 2' && A.dirty && A.docFile.name === 'B.json' && lastToast(A) === A.t('msgUndoneOpen'), JSON.stringify([clean, opened, step1, A.nodes.get('n1').title]));
+  check('REGRESSION B1: opening a file over unsaved work keeps that work one Ctrl+Z away (its file name too); with nothing unsaved there is nothing to undo', clean.u === 0 && clean.name === 'B.json' && opened.title === 'C' && !opened.dirty && opened.name === 'C.json' && opened.u === 3 && step1 === 'C' && A.nodes.get('n1').title === 'B đang làm dở 2' && A.dirty && A.docFile.name === 'B.json' && lastToast(A) === A.t('msgUndoneOpen'), JSON.stringify([clean, opened, step1, A.nodes.get('n1').title]));
+  const at = () => A.nodes.get('n1').title + '/' + A.dirty + '/' + A.docFile.name, line = [at()]; A.undo(); A.undo(); line.push(at()); A.redo(); A.redo(); A.redo(); line.push(at() + '/' + (lastToast(A) === A.t('msgRedoneOpen'))); A.redo(); line.push(at()); A.undo(); A.undo();
+  check('B1: the steps made before opening the file are still there, and Redo walks forward again over the opened file',
+    line.join(' | ') === 'B đang làm dở 2/true/B.json | B/false/B.json | C/false/C.json/true | C sửa/true/C.json' && at() === line[0], line.join(' | '));
   const before = stable(A.serializeAll()), h = A.undoStack.length; A.loadJSON(file('bad.json', { v: 11, roots: 'x' })); await wait();
   check('B1: a broken file changes nothing: document, history, unsaved flag and file name stay', stable(A.serializeAll()) === before && A.undoStack.length === h && A.dirty && A.docFile.name === 'B.json');
 }
@@ -581,6 +609,6 @@ const signer = (A, gid, flow, col, cig) => { const S = A.approvalState(); return
 const t0 = Date.now();
 const runs = await runFuzz([2026, 7, 42, 99, 123], 2000);
 const failed = runs.filter(r => r.bad || r.noisy.length);
-check('FUZZ 5 seeds × 2,000 random operations: invariants hold, undo restores exactly (also with a full undo stack), serialize/apply idempotent, no malformed toast',
-  failed.length === 0, failed.map(r => r.seed + ': ' + (r.bad || r.noisy.slice(0, 2).join(' | '))).join(' || ') || (runs.map(r => r.seed + ' ' + r.size).join('; ') + ' in ' + (Date.now() - t0) + ' ms'));
+check('FUZZ 5 seeds × 2,000 random operations: invariants hold; undo and redo restore exactly, also when walking the whole history back and forward; the unsaved flag is right at every step; serialize/apply idempotent; no malformed toast',
+  failed.length === 0 && runs.every(r => r.walked > 1000), failed.map(r => r.seed + ': ' + (r.bad || r.noisy.slice(0, 2).join(' | '))).join(' || ') || (runs.map(r => r.seed + ' ' + r.size).join('; ') + '; ' + runs.reduce((n, r) => n + r.walked, 0) + ' steps walked back and forward in ' + (Date.now() - t0) + ' ms'));
 finish(R);

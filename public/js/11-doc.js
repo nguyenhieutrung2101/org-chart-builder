@@ -19,8 +19,6 @@ var DOC_FONTS = {                                        // css: hiển thị; p
 var TCOLOR_CLASSIC = { 'ĐB':'#c8c82d', CC:'#5e8cf9', T1:'#ea9651', T2:'#92d050', T3:'#f6d5b9',
                        T4:'#77e3f2', T5:'#cfc8dd', T6:'#ffffff', T7:'#ffffff', T8:'#ffffff' };
 var PX_PER_MM = 96 / 25.4;
-var INK = '#1F1B16';
-var SVGNS = 'http://www.w3.org/2000/svg';
 var DOC_PAD = 22;                                        // padding của #docWrap (px) — dùng cho toán zoom quanh con trỏ
 var dzoom = 1, dzoomAnim = null;                         // zoom màn hình của trang (view-state, không lưu) + animation
 // Kết quả render gần nhất: tỉ lệ co sơ đồ, gốc sơ đồ trong trang, vị trí box, hàng tự nhiên, chiều cao trang thực tế
@@ -96,22 +94,15 @@ function boxContent(n, fam, W){
   return c;
 }
 
-/* ---------- tạo phần tử SVG ---------- */
-function sv(name, attrs, parent){
-  var e = document.createElementNS(SVGNS, name);
-  if (attrs) Object.keys(attrs).forEach(function(k){ if (attrs[k] != null) e.setAttribute(k, attrs[k]); });
-  if (parent) parent.appendChild(e);
-  return e;
-}
-// o: size, weight, style, anchor, fill, deco, cls. Gạch chân vẽ bằng <line> thật (svg2pdf không hiểu text-decoration)
+/* ---------- chữ trong SVG ---------- */
+// o: size, weight, style, anchor, fill, cls, under (tên font: có thì gạch chân, vẽ bằng <line> thật vì svg2pdf không hiểu text-decoration)
 function svText(parent, x, y, str, o){
   var e = sv('text', { x:x, y:y, 'font-size':o.size, 'font-weight':o.weight || null, 'font-style':o.style || null,
                        'text-anchor':o.anchor || null, fill:o.fill || INK, class:o.cls || null }, parent);
   e.textContent = str;
-  if (o.deco === 'underline'){
-    var w = textW(str, o.size, o.weight, o.style, (parent.ownerSVGElement || parent).getAttribute('font-family'));
-    var x1 = o.anchor === 'middle' ? x - w / 2 : x;
-    sv('line', { x1:x1, y1:y + o.size * 0.18, x2:x1 + w, y2:y + o.size * 0.18, stroke:o.fill || INK, 'stroke-width':o.size * 0.06 }, parent);
+  if (o.under){
+    var w = textW(str, o.size, o.weight, o.style, o.under);
+    sv('line', { x1:x, y1:y + o.size * 0.18, x2:x + w, y2:y + o.size * 0.18, stroke:o.fill || INK, 'stroke-width':o.size * 0.06 }, parent);
   }
   return e;
 }
@@ -120,11 +111,11 @@ function svText(parent, x, y, str, o){
    Mọi box cao bằng nhau; hàng r nằm ở y = r × (h + gy). Hàng tự nhiên: con = cha + 1; box trong nhóm xếp dọc nối tiếp nhau
    (box sau nằm ngay dưới cây con của box trước). rowShift ≥ 0 của một box đẩy chính nó xuống thêm; mọi thứ bên dưới đùn theo.
    Bề ngang: con "dàn ngang" mỗi con một cột; con "xếp dọc" (stack) gom thành một cột — ngoài cùng bên trái nếu còn con
-   dàn ngang, treo ngay dưới cha nếu chỉ có nhóm này. measure() memo bề rộng cây con, place() gán toạ độ tuyệt đối. */
-function docLayout(fam){
+   dàn ngang, treo ngay dưới cha nếu chỉ có nhóm này. measure() memo bề rộng cây con, place() gán toạ độ tuyệt đối.
+   Box cao cố định nên vị trí không phụ thuộc chữ bên trong. */
+function docLayout(){
   var W = DBOX.w, H = DBOX.h, PITCH = rowPitch();
-  var box = new Map(), meas = new Map(), pos = new Map(), row = new Map(), rowBase = new Map();
-  nodes.forEach(function(n, id){ box.set(id, boxContent(n, fam, W)); });
+  var meas = new Map(), pos = new Map(), row = new Map(), rowBase = new Map();
   function kids(id){
     var n = nodes.get(id);
     return { spread:n.children.filter(function(c){ return !nodes.get(c).stack; }),
@@ -169,7 +160,7 @@ function docLayout(fam){
   var x0 = 0, maxRow = 0;
   rootIds.forEach(function(r){ maxRow = Math.max(maxRow, assignRows(r, 0)); });
   rootIds.forEach(function(r){ place(r, x0); x0 += measure(r).w + DBOX.gx * 2; });
-  return { pos:pos, box:box, rowBase:rowBase, maxRow:maxRow };
+  return { pos:pos, rowBase:rowBase, maxRow:maxRow };
 }
 // Đường nối của một box cha tới các con, theo toạ độ đã đặt. Trả về mảng {pts, arrow}
 function docEdges(id, pos){
@@ -206,16 +197,22 @@ function docEdges(id, pos){
   return out;
 }
 
-/* ---------- dựng trang ---------- */
-// forExport = true: không highlight/đường kẻ hàng, font-family = tên font nhúng PDF (svg2pdf tra theo tên đã addFont).
-// font: bộ font đã nạp cho PDF (mặc định là font đang chọn)
-function buildDocSvg(forExport, font){
-  var P = docPageSize(), M = DOC_M, F = font || docFont(), fam = forExport ? F.pdf : F.css, COL = docColors();
-  var svg = sv('svg', { xmlns:SVGNS, 'font-family':fam });
-  var bg = sv('rect', { x:0, y:0, width:P.w, height:P.h, fill:'#fff' }, svg);
-  var y = M, blocks = [];                             // blocks: vùng đã dùng ở đầu trang (mã văn bản + ghi chú, bảng màu) để sơ đồ né
+/* ---------- dựng trang ----------
+   Các lớp từ dưới lên: nền trắng, đầu trang (tiêu đề, logo, mã văn bản, ghi chú, bảng màu), sơ đồ (đường nối, mũi tên, box, mô tả).
+   Trên màn hình các phần tử được giữ lại giữa hai lần vẽ, chỉ phần có nét đổi mới dựng lại (keyed), và box dời chỗ chỉ đổi transform.
+   PDF luôn dựng mới hoàn toàn, box vẽ thẳng ở toạ độ thật. */
+function newPage(){
+  var svg = sv('svg', { xmlns:SVGNS }), pg = { svg:svg, bg:sv('rect', { x:0, y:0, fill:'#fff' }, svg), head:null, chart:sv('g', { class:'dchart' }, svg), wraps:new Map() };
+  ['lines', 'arrows', 'boxes', 'descs'].forEach(function(k){ pg[k] = sv('g', null, pg.chart); });
+  return pg;
+}
+var _page = null;                                        // trang đang hiện trên màn hình
+
+// Đầu trang. Trả về { g, top: đáy tiêu đề, bottom: đáy phần thấp nhất, blocks: các vùng đã dùng (mã văn bản + ghi chú, bảng màu) để sơ đồ né }
+function drawHead(P, fam, COL, logo, forExport){
+  var g = sv('g', { class:'dhead' }), M = DOC_M, y = M, blocks = [];
   var lgW = 22, lgH = 4.4, lx = P.w - M - lgW;        // bảng màu cấp: góc phải
-  var logo = doc.logo ? docLogo(doc.logo) : null, logoW = 0, logoH = 0;
+  var logoW = 0, logoH = 0;
   if (logo){                                          // logo cố định 8 mm cao ở góc trái trên, không co theo trang; chỉ thu lại khi dài hơn cả bề ngang trang
     logoH = DBOX.logoH; logoW = logoH * logo.ratio;
     if (logoW > P.w - 2 * M){ logoH *= (P.w - 2 * M) / logoW; logoW = P.w - 2 * M; }
@@ -225,13 +222,13 @@ function buildDocSvg(forExport, font){
     var tw = P.w - 2 * (M + (logo ? logoW + 4 : 0));  // canh giữa trang nên chỗ trống tính đối xứng
     if (tw < P.w * 0.35 && textW(header, 5.5, 'bold', 'normal', fam) > tw){ y = M + logoH + 2; tw = P.w - 2 * M; }   // cạnh logo quá hẹp: tiêu đề xuống dưới logo
     var ti = fitLines(header, tw, 5.5, 4.2, 2, 'bold', 'normal', fam), tlh = ti.size * 1.25;
-    ti.lines.forEach(function(ln, i){ svText(svg, P.w / 2, y + 5 + i * tlh, ln, { size:ti.size, weight:'bold', anchor:'middle' }); });
+    ti.lines.forEach(function(ln, i){ svText(g, P.w / 2, y + 5 + i * tlh, ln, { size:ti.size, weight:'bold', anchor:'middle' }); });
     y += 9 + (ti.lines.length - 1) * tlh;
   }
   var leftY = y, rightY = y, x0 = M, leftW = 0;
   var freeW = (doc.show.legend ? lx - 5 : P.w - M) - M;   // bề ngang cho mã văn bản + ghi chú: chừa bảng màu ở góc phải; dòng dài hơn thì xuống dòng
   if (logo){
-    svg.appendChild(logoImage(logo, forExport, { x:M, y:M, width:logoW, height:logoH }));
+    g.appendChild(logoImage(logo, forExport, { x:M, y:M, width:logoW, height:logoH }));
     leftY = Math.max(leftY, M + logoH + 3); leftW = Math.max(leftW, logoW);
     if (M + logoW > lx - 3) rightY = Math.max(rightY, M + logoH + 3);   // logo dài chạm bảng màu: bảng màu bắt đầu dưới logo
   }
@@ -241,10 +238,10 @@ function buildDocSvg(forExport, font){
     labels.forEach(function(l){ lw = Math.max(lw, textW(docT(l[0]), 2.7, 'normal', 'italic', fam)); });
     labels.forEach(function(l){
       var v = doc.code[l[1]], vl = v ? wrapText(v, freeW - lw - 4, 2.7, 'normal', 'italic', fam) : [];
-      svText(svg, x0, cy, docT(l[0]), { size:2.7, style:'italic' });
-      svText(svg, x0 + lw + 1.5, cy, ':', { size:2.7, style:'italic' });
+      svText(g, x0, cy, docT(l[0]), { size:2.7, style:'italic' });
+      svText(g, x0 + lw + 1.5, cy, ':', { size:2.7, style:'italic' });
       vl.forEach(function(ln, i){
-        svText(svg, x0 + lw + 4, cy + i * 3.9, ln, { size:2.7, style:'italic' });
+        svText(g, x0 + lw + 4, cy + i * 3.9, ln, { size:2.7, style:'italic' });
         leftW = Math.max(leftW, lw + 4 + textW(ln, 2.7, 'normal', 'italic', fam));
       });
       leftW = Math.max(leftW, lw + 3);
@@ -253,14 +250,14 @@ function buildDocSvg(forExport, font){
     leftY = cy - 0.5;
   }
   if (doc.show.notes && doc.notes.length){
-    svText(svg, x0 + 1.5, leftY + 2.8, docT('notesH') + ':', { size:2.8, weight:'bold', style:'italic', deco:'underline' });
+    svText(g, x0 + 1.5, leftY + 2.8, docT('notesH') + ':', { size:2.8, weight:'bold', style:'italic', under:fam });
     leftY += 4.6;
     doc.notes.forEach(function(nt){
       var nl = wrapText(nt.text, freeW - 5.5, 2.7, 'normal', 'italic', fam);
-      sv('rect', { x:x0, y:leftY, width:3.6, height:3.6, fill:'#fff', stroke:INK, 'stroke-width':0.25 }, svg);
-      svText(svg, x0 + 1.8, leftY + 2.7, nt.key, { size:2.4, weight:'bold', anchor:'middle' });
+      sv('rect', { x:x0, y:leftY, width:3.6, height:3.6, fill:'#fff', stroke:INK, 'stroke-width':0.25 }, g);
+      svText(g, x0 + 1.8, leftY + 2.7, nt.key, { size:2.4, weight:'bold', anchor:'middle' });
       nl.forEach(function(ln, i){
-        svText(svg, x0 + 5.5, leftY + 2.7 + i * 3.5, ln, { size:2.7, style:'italic' });
+        svText(g, x0 + 5.5, leftY + 2.7 + i * 3.5, ln, { size:2.7, style:'italic' });
         leftW = Math.max(leftW, 5.5 + textW(ln, 2.7, 'normal', 'italic', fam));
       });
       leftY += 4.2 + (nl.length - 1) * 3.5;
@@ -270,7 +267,7 @@ function buildDocSvg(forExport, font){
   if (leftY > y || logo) blocks.push({ x0:M, x1:M + leftW, y0:Math.min(y, M), y1:leftY });
   if (doc.show.legend){
     var items = [['ĐB', docLevelName('ĐB')], ['CC', docLevelName('CC')], ['T1', 'T1'], ['T2', 'T2'], ['T3', 'T3'], ['T4', 'T4'], ['T5', 'T5'], ['T6', 'T6/T7/T8']];
-    var gl = sv('g', { class:'dlegend' }, svg), lgTop = rightY;
+    var gl = sv('g', { class:'dlegend' }, g), lgTop = rightY;
     items.forEach(function(it, i){
       var yy = lgTop + i * lgH;
       sv('rect', { x:lx, y:yy, width:lgW, height:lgH, fill:COL[it[0]], stroke:INK, 'stroke-width':0.25 }, gl);
@@ -279,53 +276,115 @@ function buildDocSvg(forExport, font){
     rightY += items.length * lgH + 2.5;
     blocks.push({ x0:lx, x1:P.w - M, y0:lgTop, y1:rightY });
   }
+  return { g:g, top:y, bottom:Math.max(leftY, rightY), blocks:blocks };
+}
+
+// Một box với góc trên trái ở (x, y): nền theo cấp; nội dung căn giữa dọc; badge chữ cái góc trên-trái (nằm trong khoảng giữa hai hàng); định biên góc dưới-phải
+function drawBox(id, x, y, hc, fam, COL){
+  var n = nodes.get(id), w = DBOX.w, h = DBOX.h, c = boxContent(n, fam, w), gb = sv('g', { class:'dbox', 'data-id':id });
+  sv('rect', { class:'bg', x:x, y:y, width:w, height:h, fill:COL[n.t] || '#fff', stroke:INK, 'stroke-width':0.35 }, gb);
+  var cx = x + w / 2, cur = y + (h - c.contentH) / 2, firstTop = cur;
+  [['dept', 'bold', null], ['title', 'bold', null], ['person', null, 'italic']].forEach(function(spec){
+    var b = c[spec[0]];
+    if (!b.lines.length) return;
+    if (cur > firstTop + 0.01) cur += 0.5;
+    b.lines.forEach(function(ln){
+      svText(gb, cx, cur + b.size * 0.95, ln, { size:b.size, weight:spec[1], style:spec[2], anchor:'middle', cls:'l-' + spec[0] });
+      cur += b.size * 1.2;
+    });
+  });
+  if (n.annot){
+    sv('rect', { class:'annot', x:x, y:y - BADGE.up, width:BADGE.s, height:BADGE.s, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gb);
+    svText(gb, x + BADGE.s / 2, y - BADGE.up + BADGE.s * 0.76, n.annot, { size:2.7, weight:'bold', anchor:'middle' });
+  }
+  if (hc){
+    var pw = Math.max(6, textW(hc, 2.5, 'bold', 'normal', fam) + 3);
+    sv('rect', { class:'hc', x:x + w - pw + 1, y:y + h - 2.2, width:pw, height:4.2, rx:0.8, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gb);
+    svText(gb, x + w - pw / 2 + 1, y + h + 1.0, hc, { size:2.5, weight:'bold', anchor:'middle' });
+  }
+  return gb;
+}
+// Mũi tên là hình tam giác vẽ bằng path (không dùng marker) để svg2pdf in đúng
+function arrowPath(pts){
+  var a = pts[pts.length - 1], b = pts[pts.length - 2], dx = a[0] - b[0], dy = a[1] - b[1], len = Math.hypot(dx, dy) || 1;
+  var ux = dx / len, uy = dy / len, A = 1.9, hx = -uy * A * 0.55, hy = ux * A * 0.55;
+  return 'M' + a[0] + ' ' + a[1] + 'L' + (a[0] - ux * A + hx) + ' ' + (a[1] - uy * A + hy) + 'L' + (a[0] - ux * A - hx) + ' ' + (a[1] - uy * A - hy) + 'Z';
+}
+var DESC = { size:2.5, line:3.3, pad:1.6 };              // khối mô tả chức năng: cỡ chữ, cao dòng, đệm (mm)
+function descLines(text, fam){                           // dòng bắt đầu bằng "#" là tiêu đề
+  var out = [];
+  text.split('\n').forEach(function(raw){
+    var head = /^#\s?/.test(raw);
+    wrapText(raw.replace(/^#\s?/, ''), DBOX.w - 2 * DESC.pad, DESC.size, head ? 'bold' : 'normal', 'normal', fam).forEach(function(s){ out.push({ s:s, head:head }); });
+  });
+  return out;
+}
+function drawDesc(id, x, y, height, lines, fam){
+  var gd = sv('g', { class:'ddesc', 'data-id':id });
+  sv('rect', { x:x, y:y, width:DBOX.w, height:height, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gd);
+  lines.forEach(function(ln, i){
+    svText(gd, x + DESC.pad, y + DESC.pad + DESC.line * (i + 0.8), ln.s, { size:DESC.size, weight:ln.head ? 'bold' : null, under:ln.head ? fam : null });
+  });
+  return gd;
+}
+
+// Trả về <svg> của cả trang. forExport = true: trang mới cho PDF, không highlight / đường kẻ hàng, font-family = tên font nhúng (svg2pdf tra theo
+// tên đã addFont). font: bộ font đã nạp cho PDF (mặc định là font đang chọn). forExport = false: vẽ lên trang đang hiện (_page).
+function buildDocSvg(forExport, font){
+  var P = docPageSize(), M = DOC_M, F = font || docFont(), fam = forExport ? F.pdf : F.css, COL = docColors();
+  var pg = forExport ? newPage() : _page || (_page = newPage()), svg = pg.svg, none = function(){ return ''; };
+  function at(k, x, y){ if (!forExport) put(k.el, 'transform', 'translate(' + x + ' ' + y + ')'); }     // màn hình: vẽ ở gốc rồi dời
+  put(svg, 'font-family', fam); put(pg.bg, 'width', P.w);
+  var logo = doc.logo ? docLogo(doc.logo) : null, hm = JSON.stringify([fam, P, doc.header, doc.code, doc.notes, doc.show, doc.lang, doc.scheme]);
+  if (!pg.head || pg.head.mark !== hm || pg.head.logo !== logo){
+    if (pg.head) pg.head.g.remove();
+    pg.head = drawHead(P, fam, COL, logo, forExport); pg.head.mark = hm; pg.head.logo = logo;
+    svg.insertBefore(pg.head.g, pg.chart);
+  }
 
   // ---- sơ đồ ----
-  var g = sv('g', { class:'dchart' }, svg);
-  var L = docLayout(fam), pos = L.pos, ids = Array.from(pos.keys()), H = DBOX.h, PITCH = rowPitch();
+  var g = pg.chart, blocks = pg.head.blocks;
+  var L = docLayout(), pos = L.pos, ids = Array.from(pos.keys()), H = DBOX.h, PITCH = rowPitch();
+  if (pg.extra){ pg.extra.remove(); pg.extra = null; }   // dòng nhắc "chưa có box" hoặc đường kẻ hàng của lần vẽ trước
   docView = { scale:1, tx:0, ty:0, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:P.h, chartW:0 };
   if (!ids.length){
-    svg.setAttribute('viewBox', '0 0 ' + P.w + ' ' + P.h);
-    svText(svg, P.w / 2, Math.max(leftY, rightY) + 20, t('docNoTree'), { size:4, anchor:'middle', fill:'#8C857A' });
+    ['lines', 'arrows', 'boxes', 'descs'].forEach(function(k){ keyed(pg[k], [], none); });
+    put(svg, 'viewBox', '0 0 ' + P.w + ' ' + P.h); put(pg.bg, 'height', P.h); g.removeAttribute('transform');
+    pg.extra = svText(svg, P.w / 2, pg.head.bottom + 20, t('docNoTree'), { size:4, anchor:'middle', fill:'#8C857A' });
     return svg;
   }
   var minX = Infinity, maxX = -Infinity, items = [];       // items: hình chữ nhật (mm sơ đồ) của box + badge và của từng đoạn đường kẻ
-  var edgeList = [];
+  var lines = new Map(), arrows = new Map();               // box cha -> nét vẽ các đường nối tới con của nó
   ids.forEach(function(id){
-    var p = pos.get(id), n = nodes.get(id);
+    var p = pos.get(id), n = nodes.get(id), d = '', a = '';
     var l = p.x - (n.children.some(function(c){ return nodes.get(c).stack; }) ? DBOX.sx : 0), r = p.x + p.w;
     minX = Math.min(minX, l); maxX = Math.max(maxX, r);
     items.push({ x0:l, x1:r, y0:p.y - (n.annot ? BADGE.up : 0), y1:p.y + p.h });
     docEdges(id, pos).forEach(function(e){
-      edgeList.push(e);
       var xs = e.pts.map(function(q){ return q[0]; }), ys = e.pts.map(function(q){ return q[1]; });
       var ex0 = Math.min.apply(null, xs), ex1 = Math.max.apply(null, xs);
       minX = Math.min(minX, ex0); maxX = Math.max(maxX, ex1);
       items.push({ x0:ex0, x1:ex1, y0:Math.min.apply(null, ys), y1:Math.max.apply(null, ys) });
+      d += e.pts.map(function(q, i){ return (i ? 'L' : 'M') + q[0] + ' ' + q[1]; }).join('');
+      if (e.arrow) a += arrowPath(e.pts);
     });
+    if (d){ lines.set(id, d); arrows.set(id, a); }
   });
   var maxY = (L.maxRow + 1) * PITCH - DBOX.gy;
   // cụm mô tả chức năng: một khối dưới mỗi box có mô tả, cùng độ cao, thẳng cột với box
-  var descs = [], descTop = maxY + 8, descH = 0, DS = 2.5, DLH = 3.3, DPAD = 1.6, DW = DBOX.w;
-  if (doc.show.desc){
-    ids.forEach(function(id){
-      var n = nodes.get(id);
-      if (!n.desc || !n.desc.trim()) return;
-      var lines = [];
-      n.desc.split('\n').forEach(function(raw){
-        var head = /^#\s?/.test(raw);
-        wrapText(raw.replace(/^#\s?/, ''), DW - 2 * DPAD, DS, head ? 'bold' : 'normal', 'normal', fam)
-          .forEach(function(s){ lines.push({ s:s, head:head }); });
-      });
-      descs.push({ id:id, x:pos.get(id).x, lines:lines });
-      descH = Math.max(descH, lines.length * DLH + 2 * DPAD);
-    });
-  }
-  var chartW = maxX - minX, chartH = descs.length ? descTop + descH : maxY, availW = P.w - 2 * M;
+  var descTop = maxY + 8, descH = 0, wraps = new Map();
+  if (doc.show.desc) ids.forEach(function(id){
+    var text = nodes.get(id).desc, k = fam + '\n' + text, old = pg.wraps.get(id);
+    if (!text || !text.trim()) return;
+    var w = old && old.k === k ? old : { k:k, lines:descLines(text, fam) };
+    wraps.set(id, w); descH = Math.max(descH, w.lines.length * DESC.line + 2 * DESC.pad);
+  });
+  pg.wraps = wraps;
+  var chartW = maxX - minX, chartH = wraps.size ? descTop + descH : maxY, availW = P.w - 2 * M;
   // Sơ đồ bắt đầu ngay dưới tiêu đề và tận dụng khoảng trống giữa ghi chú / bảng màu. Chỉ khi một box (kể cả badge)
   // hoặc một ĐOẠN ĐƯỜNG KẺ thực sự chạm vào khối đó mới đẩy cả sơ đồ xuống vừa đủ để phần chạm nằm dưới khối
   // (lặp lại vì tỉ lệ co phụ thuộc chỗ còn lại theo chiều cao). Sơ đồ hẹp thì box gốc đứng ngang hàng với ghi chú.
-  var chartTop = y + 2, s, tx;
+  var chartTop = pg.head.top + 2, s, tx;
   function geom(top){
     var availH = P.h - M - top;
     s = doc.show.fit ? Math.min(1, availW / chartW, doc.autoH ? 1 : availH / chartH) : 1;
@@ -349,66 +408,38 @@ function buildDocSvg(forExport, font){
   }
   geom(chartTop);
   var pageH = doc.autoH ? Math.max(P.h, Math.ceil(chartTop + chartH * s + M)) : P.h;
-  svg.setAttribute('viewBox', '0 0 ' + P.w + ' ' + pageH); bg.setAttribute('height', pageH);
-  g.setAttribute('transform', 'translate(' + tx + ' ' + chartTop + ') scale(' + s + ')');
+  put(svg, 'viewBox', '0 0 ' + P.w + ' ' + pageH); put(pg.bg, 'height', pageH);
+  put(g, 'transform', 'translate(' + tx + ' ' + chartTop + ') scale(' + s + ')');
   docView = { scale:s, tx:tx, ty:chartTop, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:pageH, chartW:chartW, blocks:blocks,
               wide: availW / chartW <= s, cut: chartW * s > P.w + 0.1 || chartTop + chartH * s > pageH + 0.1 };   // wide: bề ngang là chỗ đang thiếu; cut: có phần nằm ngoài trang
 
   // đường kẻ hàng hướng dẫn khi đang kéo box đổi hàng (chỉ trên màn hình)
   if (!forExport && docRowDrag){
-    var gg = sv('g', { class:'drows' + (docRowDrag.shown ? '' : ' in') }, g), cur = pos.get(docRowDrag.id).row;   // hiện dần lần đầu trong lượt kéo
-    docRowDrag.shown = true;
+    var gg = pg.extra = sv('g', { class:'drows' + (docRowDrag.shown ? '' : ' in') }), cur = pos.get(docRowDrag.id).row;   // hiện dần lần đầu trong lượt kéo
+    docRowDrag.shown = true; g.insertBefore(gg, pg.lines);
     for (var r = 0; r <= L.maxRow + 2; r++){
       var yy = r * PITCH;
       sv('line', { x1:minX - 8, y1:yy, x2:maxX + 8, y2:yy, class:'drow' + (r === cur ? ' cur' : '') }, gg);
       sv('line', { x1:minX - 8, y1:yy + H, x2:maxX + 8, y2:yy + H, class:'drow' + (r === cur ? ' cur' : '') }, gg);
     }
   }
-  // đường nối (vẽ trước để nằm dưới box); mũi tên vẽ bằng path để svg2pdf in đúng
-  edgeList.forEach(function(e){
-    (function(){
-      var pts = e.pts;
-      sv('path', { d:pts.map(function(q, i){ return (i ? 'L' : 'M') + q[0] + ' ' + q[1]; }).join(''), class:'dedge',
-                   fill:'none', stroke:INK, 'stroke-width':0.35, 'stroke-linejoin':'round' }, g);
-      if (!e.arrow) return;
-      var a = pts[pts.length - 1], b = pts[pts.length - 2];
-      var dx = a[0] - b[0], dy = a[1] - b[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, A = 1.9, hx = -uy * A * 0.55, hy = ux * A * 0.55;
-      sv('path', { d:'M' + a[0] + ' ' + a[1] + 'L' + (a[0] - ux * A + hx) + ' ' + (a[1] - uy * A + hy) + 'L' + (a[0] - ux * A - hx) + ' ' + (a[1] - uy * A - hy) + 'Z', fill:INK }, g);
-    })();
+  // đường nối nằm dưới box: mỗi box cha một nét cho mọi đường tới con, một hình cho mọi mũi tên
+  keyed(pg.lines, Array.from(lines.keys()), none, function(){ return sv('path', { class:'dedge', fill:'none', stroke:INK, 'stroke-width':0.35, 'stroke-linejoin':'round' }); })
+    .forEach(function(k, id){ put(k.el, 'd', lines.get(id)); });
+  keyed(pg.arrows, Array.from(arrows.keys()), none, function(){ return sv('path', { fill:INK }); }).forEach(function(k, id){ put(k.el, 'd', arrows.get(id)); });
+
+  function hc(id){ return doc.show.hc ? String(hcOf(id)) : ''; }
+  keyed(pg.boxes, ids, function(id){                       // dấu của box = mọi thứ drawBox đọc
+    var n = nodes.get(id); return [fam, COL[n.t], n.t, n.dept, n.title, n.person, n.hideLv, n.annot, hc(id)].join('\u0001');
+  }, function(id){
+    var p = pos.get(id); return forExport ? drawBox(id, p.x, p.y, hc(id), fam, COL) : drawBox(id, 0, 0, hc(id), fam, COL);
+  }).forEach(function(k, id){
+    var p = pos.get(id); at(k, p.x, p.y);
+    if (!forExport) putClass(k.el, 'dbox' + (id === sel ? ' sel' : '') + (docRowDrag && docRowDrag.id === id ? ' drag' : ''), takeAnim(id));
   });
-  // box: nền theo cấp; nội dung căn giữa dọc; badge chữ cái góc trên-trái (nằm trong khoảng giữa hai hàng); định biên góc dưới-phải
-  ids.forEach(function(id){
-    var n = nodes.get(id), p = pos.get(id), c = L.box.get(id), w = p.w, h = p.h;
-    var ac = forExport ? '' : takeAnim(id);
-    var gb = sv('g', { class:'dbox' + (!forExport && id === sel ? ' sel' : '') + (!forExport && docRowDrag && docRowDrag.id === id ? ' drag' : '') + (ac ? ' ' + ac : ''), 'data-id':id }, g);
-    sv('rect', { class:'bg', x:p.x, y:p.y, width:w, height:h, fill:COL[n.t] || '#fff', stroke:INK, 'stroke-width':0.35 }, gb);
-    var cx = p.x + w / 2, cur = p.y + (h - c.contentH) / 2, firstTop = cur;
-    [['dept', 'bold', null], ['title', 'bold', null], ['person', null, 'italic']].forEach(function(spec){
-      var b = c[spec[0]];
-      if (!b.lines.length) return;
-      if (cur > firstTop + 0.01) cur += 0.5;
-      b.lines.forEach(function(ln){
-        svText(gb, cx, cur + b.size * 0.95, ln, { size:b.size, weight:spec[1], style:spec[2], anchor:'middle', cls:'l-' + spec[0] });
-        cur += b.size * 1.2;
-      });
-    });
-    if (n.annot){
-      sv('rect', { class:'annot', x:p.x, y:p.y - BADGE.up, width:BADGE.s, height:BADGE.s, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gb);
-      svText(gb, p.x + BADGE.s / 2, p.y - BADGE.up + BADGE.s * 0.76, n.annot, { size:2.7, weight:'bold', anchor:'middle' });
-    }
-    if (doc.show.hc){
-      var hc = String(hcOf(id)), pw = Math.max(6, textW(hc, 2.5, 'bold', 'normal', fam) + 3);
-      sv('rect', { class:'hc', x:p.x + w - pw + 1, y:p.y + h - 2.2, width:pw, height:4.2, rx:0.8, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gb);
-      svText(gb, p.x + w - pw / 2 + 1, p.y + h + 1.0, hc, { size:2.5, weight:'bold', anchor:'middle' });
-    }
-  });
-  descs.forEach(function(d){
-    var gd = sv('g', { class:'ddesc', 'data-id':d.id }, g);
-    sv('rect', { x:d.x, y:descTop, width:DW, height:descH, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gd);
-    d.lines.forEach(function(ln, i){
-      svText(gd, d.x + DPAD, descTop + DPAD + DLH * (i + 0.8), ln.s, { size:DS, weight:ln.head ? 'bold' : null, deco:ln.head ? 'underline' : null });
-    });
-  });
+  keyed(pg.descs, Array.from(wraps.keys()), function(id){ return descH + '\n' + wraps.get(id).k; }, function(id){
+    return forExport ? drawDesc(id, pos.get(id).x, descTop, descH, wraps.get(id).lines, fam) : drawDesc(id, 0, 0, descH, wraps.get(id).lines, fam);
+  }).forEach(function(k, id){ at(k, pos.get(id).x, descTop); });
   return svg;
 }
 
@@ -442,7 +473,7 @@ function parseLogo(code){
   try{ return { root:root, ratio:vb[2] / vb[3], url:svgUrl(root) }; }catch(_){ return null; }   // ký tự hỏng không mã hoá được
 }
 function svgUrl(root){ return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(root)); }
-var _logo = { code:null, val:null };                     // chỉ nhớ logo gần nhất: trang được dựng lại sau mỗi phím gõ
+var _logo = { code:null, val:null };                     // chỉ nhớ logo gần nhất: đầu trang được dựng lại sau mỗi phím gõ ở tiêu đề, ghi chú
 function docLogo(code){
   if (_logo.code !== code) _logo = { code:code, val:parseLogo(code) };
   return _logo.val;
@@ -505,7 +536,8 @@ function flattenLogo(src){
 function renderDoc(){
   var host = $('docPage');
   if (!host) return;
-  host.innerHTML = ''; host.appendChild(buildDocSvg(false));
+  var svg = buildDocSvg(false);
+  if (host.firstChild !== svg){ host.innerHTML = ''; host.appendChild(svg); }
   applyDZoom(); renderDocNote();
 }
 /* ---------- chữ in ra giấy có đọc được không ---------- */

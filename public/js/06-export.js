@@ -58,12 +58,12 @@ function ser(id){
 // File của tài liệu đang làm: tên gợi ý cho lần Lưu sau, và handle (Chrome / Edge) để hộp chọn nơi lưu mở đúng thư mục cũ
 var docFile = { name:'orgchart.json', handle:null }, saving = false;
 // Chrome / Edge: hộp chọn nơi lưu của trình duyệt, nên biết chắc file đã ghi xong. Người dùng đóng hộp hoặc ghi lỗi -> tài liệu VẪN là chưa lưu.
-// Trình duyệt khác: tải file xuống như trước. Trong lúc ghi mà tài liệu đổi tiếp thì cũng vẫn là chưa lưu.
+// Trình duyệt khác: tải file xuống như trước. Trong lúc ghi mà tài liệu đổi tiếp thì cũng vẫn là chưa lưu. Lưu xong thì bản nháp được xoá.
 function saveJSON(){
   if (saving) return;
   var at = JSON.stringify(serializeAll()), txt = JSON.stringify(serializeAll(), null, 1);
   function saved(text){
-    if (JSON.stringify(serializeAll()) === at){ dirty = false; lastSnapKey = null; }   // mốc mới: lần gõ đầu tiên sau Save chụp đúng trạng thái vừa lưu
+    if (JSON.stringify(serializeAll()) === at){ dirty = false; lastSnapKey = null; draftWrite(); docButtons(); }   // mốc mới: gõ tiếp cùng ô sau khi Lưu là một bước Undo riêng
     msg(text);
   }
   function download(){ dl(new Blob([txt], {type:'application/json'}), docFile.name); saved(tf('msgSavedJson', { f: docFile.name })); }
@@ -80,7 +80,7 @@ function saveJSON(){
     else download();                                 // trình duyệt không cho mở hộp chọn (vd trang nằm trong iframe)
   }).then(function(){ saving = false; });
 }
-// Đọc một document (file JSON hoặc snapshot Undo) vào state. Kiểm tra: cấu trúc, ID hợp lệ và DUY NHẤT theo từng loại
+// Đọc một document (file JSON, bản nháp) vào state. Kiểm tra: cấu trúc, ID hợp lệ và DUY NHẤT theo từng loại
 // (trùng -> ném lỗi, file bị từ chối vì không biết tham chiếu trỏ vào bản nào), cấp con >= cấp cha; ID thiếu/sai định dạng
 // thì cấp mới. Tham chiếu hỏng (CBQLNS, nhóm của FC, box vai trò, ô luật, grid theo CIG, node ngành dọc import) bị bỏ và
 // đếm vào kết quả trả về { dropped:[...], old } để loadJSON báo cho người dùng thay vì im lặng. old = file trước v12, luật đã được nâng cấp.
@@ -257,7 +257,7 @@ function applyState(d){
   else { cigs = defaultCigs(); cseq = 4; }
   curCig = '';
   doc = cleanDoc(d.doc);
-  sel = null;
+  sel = null; docSnap = null;
   return { dropped: dropped, old: old };
 }
 // Trước v12 mỗi CIG giữ một bản chép cả bảng Chung. Chỉ giữ lại ô khác Chung. Ô có ở Chung mà CIG không có nghĩa là CIG đó đã bỏ bước ấy:
@@ -275,14 +275,11 @@ function loadJSON(file){
     var d;
     try { d = JSON.parse(txt); }
     catch(e){ msg(t('msgBadJson')); return; }
-    var st, old = dirty ? { snap:JSON.stringify(serializeAll()), file:docFile, oldRules:oldRules } : null;
+    var st, prev = docNow();
     try { st = applyState(d); }
     catch(e){ msg(tf('msgBadStructWhy', { why: e.message })); return; }
-    undoStack.length = 0; lastSnapKey = null; dirty = false;
-    openedOver = old; if (old) undoStack.push(old.snap);      // tài liệu cũ chưa lưu: giữ làm bước Undo cuối cùng
-    docFile = { name:file.name || 'orgchart.json', handle:null };
-    oldRules = st.old;
-    renderAll();
+    docOpened(prev, { name:file.name || 'orgchart.json', handle:null }, st.old);
+    docChanged(); renderAll();
     var note = st.dropped.length ? ' · ' + tf('msgDroppedRefs', { n: st.dropped.length }) : '';   // tham chiếu hỏng bị bỏ: nói ra, không im lặng
     var gains = st.old ? restGains(approvalState()).length : 0;
     if (gains) note += ' · ' + tf('msgRestGain', { n: gains });                                    // nghĩa mới của "Còn lại" làm có thêm người duyệt

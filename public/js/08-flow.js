@@ -8,9 +8,9 @@ var flowViewByFc = false;                     // false = gộp theo nhóm (mặc
 // (tab ẩn đã được mutate() đánh dấu cũ, sẽ vẽ lúc mở)
 var refreshFlowResultSoon = debounce(function(){ if (MOD === 'flow' && curTab === 'flow') renderFlowResult(); }, 150);
 
-function starredNodes(){
+function starredNodes(){                            // theo thứ tự trên cây, nên danh sách chọn không xáo lại sau khi lưu rồi mở, hay sau Undo
   var out = [];
-  nodes.forEach(function(n){ if (n.star) out.push(n); });
+  (function walk(ids){ ids.forEach(function(id){ var n = nodes.get(id); if (n.star) out.push(n); walk(n.children); }); })(rootIds);
   return out;
 }
 function roleById(rid){
@@ -80,22 +80,33 @@ function whyText(S, r){
 // Các thao tác lẻ bên trong tab dùng cập nhật ĐÍCH DANH ở dưới, không gọi hàm này.
 function renderFlow(animate){ renderGroups(); renderFcs(); updateGroupCounts(); renderFlowResult(animate); }
 
-/* ---------- [8b] NHÓM FC — bảng Mã FCG / Tên / CBQLNS, cập nhật đích danh ---------- */
+/* ---------- [8b] NHÓM FC — bảng Mã FCG / Tên / CBQLNS ---------- */
 function groupLabel(g){ return (g.code ? g.code + ' · ' : '') + (g.name || t('groupUnnamed')); }
-function groupOption(g){
-  var o = document.createElement('option');
-  o.value = g.id; o.textContent = groupLabel(g);
-  return o;
+function setOptions(sel, list, value){           // list: [[value, chữ], ...]; chỉ dựng lại khi khác danh sách đang có
+  var same = sel.options.length === list.length && list.every(function(o, i){ return sel.options[i].value === o[0] && sel.options[i].textContent === o[1]; });
+  if (!same){
+    sel.innerHTML = '';
+    list.forEach(function(o){ var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e); });
+  }
+  if (sel.value !== value) sel.value = value;
 }
-// Dropdown nhóm của một dòng FC. Bình thường chỉ chứa "Không" + nhóm đang chọn (DOM = F + G thay vì F × G —
-// 2.000 FC × 50 nhóm từng sinh 100.000 option, render 2,4 s); focus/mousedown mới nạp đủ danh sách, blur gọn lại.
-// Nhờ vậy thêm nhóm không phải bơm option vào từng dropdown nữa.
+// Dropdown nhóm của một dòng FC, dropdown CBQLNS của một dòng nhóm: bình thường chỉ chứa "chưa gán" + mục đang chọn (2.000 FC × 50 nhóm
+// từng sinh 100.000 option, render 2,4 s); bấm vào hoặc Tab tới mới nạp đủ danh sách, rời ô thì gọn lại.
+// Nhờ vậy thêm nhóm hay đổi ★ không phải sửa từng dropdown.
 function fillGroupSelect(sel, groupId, full){
-  sel.innerHTML = '';
-  var o0 = document.createElement('option'); o0.value = ''; o0.textContent = t('optNoGroup');
-  sel.appendChild(o0);
-  fcGroups.forEach(function(g){ if (full || g.id === groupId) sel.appendChild(groupOption(g)); });
-  sel.value = groupId || '';
+  setOptions(sel, [['', t('optNoGroup')]].concat(fcGroups.filter(function(g){ return full || g.id === groupId; })
+    .map(function(g){ return [g.id, groupLabel(g)]; })), groupId || '');
+}
+function fillBmoSelect(sel, g, full){
+  var list = full ? starredNodes() : [], cur = nodes.get(g.cbqlns);
+  if (cur && list.indexOf(cur) < 0) list.push(cur);
+  setOptions(sel, [['', t('optNoCbqlns')]].concat(list.map(function(n){
+    return [n.id, (n.star ? '★ ' : t('optStarRemoved')) + dispName(n) + (n.person ? ' — ' + n.person : '')];
+  })), g.cbqlns || '');
+}
+function lazySelect(sel, fill){                 // fill(full)
+  sel.onmousedown = sel.onfocus = function(){ fill(true); };
+  sel.onblur = function(){ fill(false); };
 }
 // Sửa mã/tên nhóm -> vá NHÃN option trong những select của bảng FC đang chứa nhóm đó
 function patchGroupOptionLabels(g){
@@ -103,86 +114,54 @@ function patchGroupOptionLabels(g){
     o.textContent = groupLabel(g);
   });
 }
+// Hàng của hai bảng nhập: mỗi ô một phần tử
+function cellOf(tr, tag){ return tr.appendChild(document.createElement('td')).appendChild(document.createElement(tag)); }
+function inputOf(tr, ph, key, obj, field, after){             // ô gõ gắn với obj[field]
+  var i = cellOf(tr, 'input'); i.placeholder = ph;
+  i.oninput = function(){ mutate(key + ':' + obj.id + ':' + field, function(){ obj[field] = i.value; }, after); };
+  return i;
+}
+function delOf(tr, tip, go){ var b = cellOf(tr, 'button'); b.className = 'danger'; b.textContent = '✕'; b.title = tip; b.onclick = go; }
+function setVal(inp, v){ v = v || ''; if (inp.value !== v) inp.value = v; }          // ghi lại chữ cũ làm con trỏ nhảy về cuối ô
 // Một nhóm = một hàng bảng — cùng ngôn ngữ thiết kế với bảng Fund Center
 function groupRow(g){
   var tr = document.createElement('tr'); tr.dataset.gid = g.id;
-
-  var td0 = document.createElement('td');
-  var code = document.createElement('input'); code.placeholder = t('phFcg'); code.value = g.code || '';
-  var patch = function(){ patchGroupOptionLabels(g); refreshFlowResultSoon(); };
-  code.oninput = function(){ mutate('g:' + g.id + ':code', function(){ g.code = code.value; }, patch); };
-  td0.appendChild(code);
-
-  var td1 = document.createElement('td');
-  var inp = document.createElement('input'); inp.placeholder = t('phGrpName'); inp.value = g.name;
-  inp.oninput = function(){ mutate('g:' + g.id + ':name', function(){ g.name = inp.value; }, patch); };
-  td1.appendChild(inp);
-
-  var td2 = document.createElement('td');
-  var selE = document.createElement('select');
-  var o0 = document.createElement('option'); o0.value=''; o0.textContent = t('optNoCbqlns');
-  selE.appendChild(o0);
-  var stars = starredNodes();
-  if (g.cbqlns && nodes.has(g.cbqlns) && !nodes.get(g.cbqlns).star) stars.push(nodes.get(g.cbqlns));
-  stars.forEach(function(n){
-    var o = document.createElement('option');
-    o.value = n.id;
-    o.textContent = (n.star ? '★ ' : t('optStarRemoved')) + dispName(n) + (n.person ? ' — ' + n.person : '');
-    selE.appendChild(o);
-  });
-  selE.value = g.cbqlns || '';
-  selE.onchange = function(){ mutate(null, function(){ g.cbqlns = selE.value || null; }, renderFlowResult); };
-  td2.appendChild(selE);
-
-  var td3 = document.createElement('td');
-  var cnt = document.createElement('span'); cnt.className='gcnt'; cnt.id = 'gcnt_' + g.id;
-  td3.appendChild(cnt);
-
+  function patch(){ patchGroupOptionLabels(g); refreshFlowResultSoon(); }
+  var code = inputOf(tr, t('phFcg'), 'g', g, 'code', patch), name = inputOf(tr, t('phGrpName'), 'g', g, 'name', patch);
+  var bmo = cellOf(tr, 'select');
+  lazySelect(bmo, function(full){ fillBmoSelect(bmo, g, full); });
+  bmo.onchange = function(){ mutate(null, function(){ g.cbqlns = bmo.value || null; }, renderFlowResult); };
+  var cnt = cellOf(tr, 'span'); cnt.className = 'gcnt'; cnt.id = 'gcnt_' + g.id;
   // Toggle trình bày bảng kết quả: 1 dòng chung cho mọi CIG, hay tách dòng theo từng CIG
-  var tdC = document.createElement('td');
-  var cig = document.createElement('button'); cig.className = 'cigTgl' + (g.byCig ? ' on' : '');
-  cig.textContent = g.byCig ? t('grpCigSplit') : t('grpCigAll');
-  cig.title = t('tipGrpCig');
-  cig.onclick = function(){
-    mutate(null, function(){ g.byCig = !g.byCig; }, function(){
-      cig.textContent = g.byCig ? t('grpCigSplit') : t('grpCigAll');
-      cig.classList.toggle('on', g.byCig);
-      renderFlowResult();
-    });
+  var cig = cellOf(tr, 'button'); cig.title = t('tipGrpCig');
+  cig.onclick = function(){ mutate(null, function(){ g.byCig = !g.byCig; }, function(){ tr._sync(); renderFlowResult(); }); };
+  delOf(tr, t('tipDelGroup'), function(){ delGroup(g); });
+  tr._sync = function(){
+    setVal(code, g.code); setVal(name, g.name);
+    fillBmoSelect(bmo, g, bmo === document.activeElement);
+    cnt.textContent = (fcCount[g.id] || 0) + ' FC';
+    cig.className = 'cigTgl' + (g.byCig ? ' on' : ''); cig.textContent = t(g.byCig ? 'grpCigSplit' : 'grpCigAll');
   };
-  tdC.appendChild(cig);
-
-  var td4 = document.createElement('td');
-  var del = document.createElement('button'); del.className='danger'; del.textContent='✕';
-  del.title = t('tipDelGroup');
-  del.onclick = function(){ delGroup(g, tr); };
-  td4.appendChild(del);
-
-  tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
-  tr.appendChild(tdC); tr.appendChild(td4);
   return tr;
 }
-function renderGroups(){
-  var tb = $('grpTbody'); tb.innerHTML = '';
-  if (!fcGroups.length){
-    tb.innerHTML = '<tr id="grpEmpty"><td colspan="6" class="dash">' + t('grpEmpty') + '</td></tr>';
-    return;
-  }
-  fcGroups.forEach(function(g){ tb.appendChild(groupRow(g)); });
-  applyGrpFilter();
+var grpWin = winTable('grpTbody', { attr:'gid', cols:6, row:groupRow });
+function renderGroups(){                        // theo ô lọc; dòng nào không đổi thì giữ nguyên
+  var qy = normKey($('grpFilter').value), empty = $('grpEmpty');
+  if (empty) empty.remove();
+  grpWin.set(fcGroups.filter(function(g){ return !qy || normKey(g.code + ' ' + g.name).indexOf(qy) >= 0; }));
+  if (!fcGroups.length) $('grpTbody').innerHTML = '<tr id="grpEmpty"><td colspan="6" class="dash">' + t('grpEmpty') + '</td></tr>';
 }
-// Đưa mắt tới một dòng của bảng nhóm / FC (vừa thêm, hoặc được nhắc ở bảng Kiểm tra luật): bỏ lọc nếu đang lọc mất nó, cuộn tới, đặt con trỏ vào ô đầu
-function revealRow(tr, filterId, applyFilter){
-  var f = $(filterId), inp = tr && tr.querySelector('input');
-  if (!inp) return;
-  if (f.value){ f.value = ''; applyFilter(); }
-  inp.focus({ preventScroll:true }); tr.scrollIntoView({ block:'nearest' });
+// Đưa mắt tới một dòng của bảng nhóm / FC (vừa thêm, hoặc được nhắc ở bảng Kiểm tra luật): bỏ lọc nếu đang lọc, cuộn tới, đặt con trỏ vào ô đầu
+function revealRow(kind, id){                     // kind: 'grp' | 'fc'
+  var f = $(kind + 'Filter'), fc = kind === 'fc';
+  if (f.value){ f.value = ''; (fc ? renderFcs : renderGroups)(); }
+  var tr = (fc ? fcWin : grpWin).row(id);
+  if (tr){ tr.querySelector('input').focus({ preventScroll:true }); tr.scrollIntoView({ block:'nearest' }); }
+  return tr;
 }
-function gotoRow(kind, id){                       // kind: 'grp' | 'fc'
+function gotoRow(kind, id){
   if (inputsHidden) $('bTglInputs').click();
-  var tr = document.querySelector('#' + kind + 'Tbody tr[data-' + (kind === 'fc' ? 'fcid' : 'gid') + '="' + id + '"]');
-  revealRow(tr, kind + 'Filter', kind === 'fc' ? applyFcFilter : applyGrpFilter);
-  markHit(tr);
+  markHit(revealRow(kind, id));
 }
 function markHit(el){                             // viền xanh quanh chỗ vừa nhảy tới, tự tắt
   if (!el) return;
@@ -190,45 +169,23 @@ function markHit(el){                             // viền xanh quanh chỗ v�
 }
 function addGroup(){
   var g = { id:'g' + (gseq++), code:'', name:'', cbqlns:null, byCig:false };   // cùng hình dạng với applyState/mergeGroupRows
-  mutate(null, function(){ fcGroups.push(g); }, function(){
-    var empty = $('grpEmpty'); if (empty) empty.remove();
-    $('grpTbody').appendChild(groupRow(g));                    // append 1 hàng, không đập cả bảng
-    updateGroupCounts();
-    renderFlowResult();
-    revealRow($('grpTbody').lastElementChild, 'grpFilter', applyGrpFilter);
-  });
+  mutate(null, function(){ fcGroups.push(g); }, function(){ renderGroups(); updateGroupCounts(); renderFlowResult(); revealRow('grp', g.id); });
 }
-function delGroup(g, rowEl){
+function delGroup(g){
   mutate(null, function(){
     fcGroups = fcGroups.filter(function(x){ return x !== g; });
     fcs.forEach(function(f){ if (f.groupId === g.id) f.groupId = null; });
   }, function(){
-    if (rowEl) rowEl.remove();
-    document.querySelectorAll('#fcTbody select').forEach(function(s){   // dòng FC đang thuộc nhóm này -> về "Không"
-      if (s.value === g.id) fillGroupSelect(s, null, false);
-    });
-    if (!fcGroups.length) renderGroups();
-    updateGroupCounts();
-    renderFlowResult();
+    if (fcGroups.length) grpWin.drop(g); else renderGroups();
+    fcWin.drop(null);                                                          // các dòng FC của nhóm này vẫn đó, dropdown về "chưa gán"
+    updateGroupCounts(); renderFlowResult();
   });
 }
-function applyGrpFilter(){
-  var qy = normKey($('grpFilter').value);
-  var byId = new Map(fcGroups.map(function(g){ return [g.id, g]; }));
-  document.querySelectorAll('#grpTbody tr[data-gid]').forEach(function(tr){
-    var g = byId.get(tr.dataset.gid);
-    if (!g) return;
-    var hay = normKey(g.code + ' ' + g.name);
-    tr.style.display = (!qy || hay.indexOf(qy) >= 0) ? '' : 'none';
-  });
-}
+var fcCount = {};                               // id nhóm -> số FC, cho cả những dòng nhóm chưa dựng
 function updateGroupCounts(){
-  var cnt = {};
-  fcs.forEach(function(f){ if (f.groupId) cnt[f.groupId] = (cnt[f.groupId]||0) + 1; });
-  fcGroups.forEach(function(g){
-    var s = $('gcnt_' + g.id);
-    if (s) s.textContent = (cnt[g.id]||0) + ' FC';
-  });
+  fcCount = {};
+  fcs.forEach(function(f){ if (f.groupId) fcCount[f.groupId] = (fcCount[f.groupId] || 0) + 1; });
+  fcGroups.forEach(function(g){ var s = $('gcnt_' + g.id); if (s) s.textContent = (fcCount[g.id] || 0) + ' FC'; });
   $('grpCount').textContent = '(' + fcGroups.length + ')';
   $('fcCount').textContent = '(' + fcs.length + ')';
 }
@@ -236,56 +193,25 @@ function updateGroupCounts(){
 /* ---------- [8c] FUND CENTER — bảng + lọc + dán từ Excel ---------- */
 function fcRow(f){
   var tr = document.createElement('tr'); tr.dataset.fcid = f.id;
-  var td1 = document.createElement('td');
-  var code = document.createElement('input'); code.placeholder = t('phCode'); code.value = f.code;
-  code.oninput = function(){ mutate('fc:'+f.id+':code', function(){ f.code = code.value; }, refreshFlowResultSoon); };
-  td1.appendChild(code);
-  var td2 = document.createElement('td');
-  var name = document.createElement('input'); name.placeholder = t('phName'); name.value = f.name;
-  name.oninput = function(){ mutate('fc:'+f.id+':name', function(){ f.name = name.value; }, refreshFlowResultSoon); };
-  td2.appendChild(name);
-  var td3 = document.createElement('td');
-  var selE = document.createElement('select');
-  fillGroupSelect(selE, f.groupId, false);
-  selE.onmousedown = selE.onfocus = function(){ if (selE.options.length !== fcGroups.length + 1) fillGroupSelect(selE, f.groupId, true); };
-  selE.onblur = function(){ fillGroupSelect(selE, f.groupId, false); };
-  selE.onchange = function(){ mutate(null, function(){ f.groupId = selE.value || null; }, function(){ updateGroupCounts(); renderFlowResult(); }); };
-  td3.appendChild(selE);
-  var td4 = document.createElement('td');
-  var del = document.createElement('button'); del.className='danger'; del.textContent='✕';
-  del.title = t('tipDelFc');
-  del.onclick = function(){ delFc(f, tr); };
-  td4.appendChild(del);
-  tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+  var code = inputOf(tr, t('phCode'), 'fc', f, 'code', refreshFlowResultSoon), name = inputOf(tr, t('phName'), 'fc', f, 'name', refreshFlowResultSoon);
+  var grp = cellOf(tr, 'select');
+  lazySelect(grp, function(full){ fillGroupSelect(grp, f.groupId, full); });
+  grp.onchange = function(){ mutate(null, function(){ f.groupId = grp.value || null; }, function(){ updateGroupCounts(); renderFlowResult(); }); };
+  delOf(tr, t('tipDelFc'), function(){ delFc(f); });
+  tr._sync = function(){ setVal(code, f.code); setVal(name, f.name); fillGroupSelect(grp, f.groupId, grp === document.activeElement); };
   return tr;
 }
-function renderFcs(){
-  var tb = $('fcTbody'); tb.innerHTML = '';
-  fcs.forEach(function(f){ tb.appendChild(fcRow(f)); });
-  applyFcFilter();
+var fcWin = winTable('fcTbody', { attr:'fcid', cols:4, row:fcRow });
+function renderFcs(){                           // theo ô lọc: mã, tên FC, mã và tên nhóm
+  var qy = normKey($('fcFilter').value), grp = new Map(fcGroups.map(function(g){ return [g.id, g.code + ' ' + g.name]; }));
+  fcWin.set(fcs.filter(function(f){ return !qy || normKey(f.code + ' ' + f.name + ' ' + (grp.get(f.groupId) || '')).indexOf(qy) >= 0; }));
 }
-function delFc(f, rowEl){
-  mutate(null, function(){ fcs = fcs.filter(function(x){ return x !== f; }); }, function(){ if (rowEl) rowEl.remove(); updateGroupCounts(); renderFlowResult(); });
+function delFc(f){
+  mutate(null, function(){ fcs = fcs.filter(function(x){ return x !== f; }); }, function(){ fcWin.drop(f); updateGroupCounts(); renderFlowResult(); });
 }
 function addFc(){
   var f = { id:'f' + (fseq++), code:'', name:'', groupId:null };
-  mutate(null, function(){ fcs.push(f); }, function(){
-    $('fcTbody').appendChild(fcRow(f));                        // append 1 dòng
-    updateGroupCounts();
-    renderFlowResult();
-    revealRow($('fcTbody').lastElementChild, 'fcFilter', applyFcFilter);
-  });
-}
-function applyFcFilter(){
-  var qy = normKey($('fcFilter').value);
-  var grp = new Map(fcGroups.map(function(g){ return [g.id, g.code + ' ' + g.name]; }));   // tìm được theo cả mã lẫn tên nhóm
-  var byId = new Map(fcs.map(function(f){ return [f.id, f]; }));
-  document.querySelectorAll('#fcTbody tr').forEach(function(tr){
-    var f = byId.get(tr.dataset.fcid);
-    if (!f) return;
-    var hay = qy && normKey(f.code + ' ' + f.name + ' ' + (grp.get(f.groupId) || ''));
-    tr.style.display = (!qy || hay.indexOf(qy) >= 0) ? '' : 'none';
-  });
+  mutate(null, function(){ fcs.push(f); }, function(){ renderFcs(); updateGroupCounts(); renderFlowResult(); revealRow('fc', f.id); });
 }
 // Dòng tiêu đề khi dán từ Excel: ô đầu phải KHỚP TRỌN một nhãn thật (nhãn nút Copy của app xuất ra, cả 2 ngôn ngữ, hoặc
 // "Mã"/"Code"/"Mã FC"/"FC code"). Không bắt theo tiền tố, và không nhận từ có thể là mã thật: "FC 001", "ID", "FC", "FCG" đều là dữ liệu.
@@ -472,14 +398,14 @@ function fcsTsv(){
 }
 
 /* ---------- [8d] BẢNG KẾT QUẢ — gộp theo nhóm / bung theo FC ---------- */
-// Các khối của bảng: { g, cig, head }. Luồng duyệt là hàm của NHÓM (mọi FC cùng nhóm chung một luồng) nên mặc định gộp theo nhóm; nhóm bật
+// Các khối của bảng: { key, g, cig, head }. Luồng duyệt là hàm của NHÓM (mọi FC cùng nhóm chung một luồng) nên mặc định gộp theo nhóm; nhóm bật
 // "Theo CIG" thì mỗi CIG một khối. Nhóm để "1 luồng" tính theo Chung: có CIG đã sửa riêng thì đầu khối nói rõ luật riêng đó không nằm ở đây.
 function flowBlocks(S){
   var blocks = [], own = S.cigs.filter(function(c){ return S.fam[c.id]; }).map(function(c){ return cigCode(c.id); }).join(', ');
-  function push(g, lines){
+  function push(id, g, lines){
     scenariosOf(S, g).forEach(function(cig){
       var tail = cig ? t('lineCig') + cigCode(cig) : own && g ? tf('lineCigOwn', { list: own }) : '';
-      blocks.push({ g:g, cig:cig, head: lines.concat(tail || []).join('\n') });
+      blocks.push({ key: id + '|' + (cig || ''), g:g, cig:cig, head: lines.concat(tail || []).join('\n') });
     });
   }
   function branchLine(g){ var n = bmoOf(S, g); return t('lineBranch') + (n ? segLabel(branchOf(S, n).br) : t('branchUnknown')); }
@@ -487,7 +413,7 @@ function flowBlocks(S){
     var groupById = new Map(S.groups.map(function(g){ return [g.id, g]; }));
     S.fcs.forEach(function(f){
       var g = groupById.get(f.groupId) || null;
-      push(g, [ f.code || t('noCodeLong'), f.name || '', g ? t('lineGroup') + groupLabel(g) : t('optNoGroup'), branchLine(g) ]);
+      push(f.id, g, [ f.code || t('noCodeLong'), f.name || '', g ? t('lineGroup') + groupLabel(g) : t('optNoGroup'), branchLine(g) ]);
     });
     return blocks;
   }
@@ -495,109 +421,83 @@ function flowBlocks(S){
   S.fcs.forEach(function(f){ if (f.groupId){ if (!codes.has(f.groupId)) codes.set(f.groupId, []); codes.get(f.groupId).push(f.code || t('noCode')); } });
   S.groups.forEach(function(g){
     var n = bmoOf(S, g);
-    push(g, [ groupLabel(g), t('lineCbqlns') + (n ? n.person || dispName(n) : t('unassigned')), branchLine(g), 'FC: ' + (codes.get(g.id) || [t('noFc')]).join(', ') ]);
+    push(g.id, g, [ groupLabel(g), t('lineCbqlns') + (n ? n.person || dispName(n) : t('unassigned')), branchLine(g), 'FC: ' + (codes.get(g.id) || [t('noFc')]).join(', ') ]);
   });
   return blocks;
 }
-// animate=true: 30 dòng đầu nổi lên so le — khi tab vừa mở lại với dữ liệu mới (renderTab) hoặc đổi cách xem;
-// render lại trong lúc đang xem (gõ, đổi CBQLNS, lọc) thì không.
+// Khối nào vẫn ra đúng những chữ như lần vẽ trước thì giữ nguyên trong DOM: sửa một nhóm trong 300 nhóm chỉ dựng lại khối của nhóm đó, và
+// bảng đang cuộn tới đâu vẫn đứng ở đó. animate = true (tab vừa mở ra với dữ liệu mới, đổi cách xem): 30 dòng đầu nổi lên so le.
 // Bộ lọc (#resFilter) chọn DỮ LIỆU trước khi dựng DOM, và chỉ dựng tối đa RES_ROW_CAP dòng (xem theo FC × tách CIG với 2.000 FC
 // có thể tới 30.000 dòng / 216.000 ô); vượt thì có dòng nhắc lọc. Copy bảng luồng (flowTsv) vẫn xuất toàn bộ, không phụ thuộc màn hình.
 var RES_ROW_CAP = 2500;
 // Kết quả đang tính theo bộ luật nào — hiện trên đầu bảng, trong bản in và trong bản copy sang Excel
 function resModeText(){ return t('resModeLbl') + ' ' + t(ruleMode === 'vline' ? 'modeVline' : 'modeFlow'); }
 var resView = null;                           // { S, blocks } của lần vẽ cuối — để trả lời "vì sao" khi rê chuột vào một ô
+var resTbl = null;                            // { head, tb } khung bảng đang hiện, dựng lại khi các cột đổi
 function renderFlowResult(animate){
-  var host = $('flowResult'), S = approvalState(); host.innerHTML = ''; resView = null;
+  var host = $('flowResult'), S = approvalState(), raw = String(($('resFilter') || {}).value || '').trim(); resView = null;
   renderCheck(S);
-  var stagger = !!animate, ri = 0, raw = String(($('resFilter') || {}).value || '').trim();
   $('resMode').textContent = resModeText();
   $('resFltInfo').textContent = raw ? tf('resFltInfo', { q: raw }) : '';            // chỉ hiện trên bản in: nói rõ bảng đang lọc
   if (!fcs.length && !fcGroups.length){
-    host.innerHTML = '<div class="hint">' + t('flowEmptyHint') + '</div>';
+    resTbl = null; host.innerHTML = '<div class="hint">' + t('flowEmptyHint') + '</div>';
     return;
   }
-  var cols = COLS, order = RESULT_ORDER, colors = FLOW_COLORS;
-  var qy = normKey(raw);
-  var blocks = flowBlocks(S).filter(function(b){ return !qy || normKey(b.head).indexOf(qy) >= 0; });
-  var capBlocks = Math.max(1, Math.floor(RES_ROW_CAP / order.length)), shown = blocks.slice(0, capBlocks);
+  var order = RESULT_ORDER, qy = normKey(raw), blocks = flowBlocks(S).filter(function(b){ return !qy || normKey(b.head).indexOf(qy) >= 0; });
+  var shown = blocks.slice(0, Math.max(1, Math.floor(RES_ROW_CAP / order.length))), at = new Map(), tail = [];
   resView = { S:S, blocks:shown };
-
-  var sc = document.createElement('div'); sc.className = 'scrollTbl resScroll';   // header freeze khi cuộn
-  var tb = document.createElement('table');
-  tb.style.tableLayout = 'fixed';
-  tb.style.width = '100%';
-  var cg = document.createElement('colgroup');                  // cột chia %, không cuộn ngang
-  var c0 = document.createElement('col'); c0.style.width = '19%'; cg.appendChild(c0);
-  var c1 = document.createElement('col'); c1.style.width = '8%'; cg.appendChild(c1);
-  var stepW = (73 / cols.length).toFixed(3) + '%';
-  cols.forEach(function(){ var c = document.createElement('col'); c.style.width = stepW; cg.appendChild(c); });
-  tb.appendChild(cg);
-
-  var thead = document.createElement('thead'), tr = document.createElement('tr');           // thead: lặp lại trên mỗi trang in
-  [ flowViewByFc ? t('colFundCenter') : t('colGroupFc'), t('colFlow') ]
-    .concat(cols.map(colLabel)).forEach(function(h){
-      var th = document.createElement('th'); th.textContent = h; tr.appendChild(th);
-    });
-  thead.appendChild(tr); tb.appendChild(thead);
-
-  shown.forEach(function(b, bi){
-    var body = document.createElement('tbody');                                               // mỗi nhóm / FC một tbody: bản in không cắt đôi một khối
-    order.forEach(function(flow, idx){
-      var trr = document.createElement('tr');
-      if (stagger && ri < 30){ trr.className = 'rise'; trr.style.animationDelay = (ri * 20) + 'ms'; }
-      ri++;
-      trr.dataset.blk = bi;
-      if (idx === 0){
-        var tdf = document.createElement('td');
-        tdf.rowSpan = order.length;
-        tdf.textContent = b.head;
-        trr.appendChild(tdf);
-      }
-      var tdl = document.createElement('td');
-      var dot = document.createElement('span'); dot.className='fdot';
-      dot.style.background = colors[flow] || '#ccc';
-      tdl.appendChild(dot); tdl.appendChild(document.createTextNode(flowLabel(flow)));
-      trr.appendChild(tdl);
-      resolveRow(S, b.g, flow, b.cig).forEach(function(r){
-        var td = document.createElement('td');
-        td.textContent = stepText(S, r);
-        if (r.st !== 'ok') td.className = r.st === 'none' ? 'dash' : 'miss';        // đỏ = thiếu người duyệt, khác hẳn "—" = không có bước này
-        trr.appendChild(td);
-      });
-      body.appendChild(trr);
-    });
-    tb.appendChild(body);
+  shown.forEach(function(b, i){
+    at.set(b.key, i);
+    b.rows = order.map(function(flow){ return resolveRow(S, b.g, flow, b.cig).map(function(r){       // [class, chữ]; đỏ = thiếu người duyệt, khác hẳn "—" = không có bước này
+      return [r.st === 'ok' ? '' : r.st === 'none' ? 'dash' : 'miss', stepText(S, r)]; }); });
   });
+  if (blocks.length > shown.length) tail.push(['resCap', tf('resCapNote', { n: shown.length * order.length, total: blocks.length * order.length })]);
+  var un = flowViewByFc ? [] : fcs.filter(function(f){ return !f.groupId; });       // gộp nhóm: FC chưa gán nhóm được liệt kê 1 dòng nhắc (không tính được luồng)
+  if (un.length) tail.push(['', t('unassignedRow') + un.map(function(f){ return f.code || t('noCode'); }).join(', ')]);
 
-  var tail = document.createElement('tbody');
-  if (blocks.length > shown.length){
-    var trC = document.createElement('tr'), tdC = document.createElement('td');
-    tdC.colSpan = cols.length + 2; tdC.className = 'dash'; tdC.id = 'resCap';
-    tdC.textContent = tf('resCapNote', { n: shown.length * order.length, total: blocks.length * order.length });
-    trC.appendChild(tdC); tail.appendChild(trC);
+  var head = [ flowViewByFc ? t('colFundCenter') : t('colGroupFc'), t('colFlow') ].concat(COLS.map(colLabel));
+  if (!resTbl || resTbl.head !== head.join('\t')){                                  // cột chia %, không cuộn ngang; hàng tiêu đề đứng yên khi cuộn
+    resTbl = { head: head.join('\t'), tb: tableFrame(host, ' resScroll', head, function(i){ return i === 0 ? '19%' : i === 1 ? '8%' : (73 / COLS.length).toFixed(3) + '%'; }) };
+    resTbl.tb.style.width = '100%';
   }
-  // Ở chế độ gộp nhóm: FC chưa gán nhóm được liệt kê 1 dòng nhắc (không tính được luồng)
-  if (!flowViewByFc){
-    var un = fcs.filter(function(f){ return !f.groupId; });
-    if (un.length){
-      var trU = document.createElement('tr');
-      var tdU = document.createElement('td');
-      tdU.colSpan = cols.length + 2;
-      tdU.textContent = t('unassignedRow')
-        + un.map(function(f){ return f.code || t('noCode'); }).join(', ');
-      tdU.className = 'dash';
-      trU.appendChild(tdU); tail.appendChild(trU);
-    }
-  }
-  if (tail.childNodes.length) tb.appendChild(tail);
-  sc.appendChild(tb); host.appendChild(sc);
+  keyed(resTbl.tb, shown.map(function(b){ return b.key; }).concat(tail.length ? ' tail' : []), function(k){
+    return k === ' tail' ? JSON.stringify(tail) : shown[at.get(k)].head + JSON.stringify(shown[at.get(k)].rows);
+  }, function(k){
+    return k === ' tail' ? resTail(tail, head.length) : resBlock(shown[at.get(k)]);
+  }).forEach(function(x, k){
+    if (!at.has(k)) return;
+    var i = x.el.dataset.blk = at.get(k), ri = i * order.length;
+    if (animate && ri < 30) Array.from(x.el.children).slice(0, 30 - ri).forEach(function(tr, j){ tr.className = 'rise'; tr.style.animationDelay = (ri + j) * 20 + 'ms'; });
+  });
 }
-// Rê chuột vào một ô: gắn lời giải thích đúng lúc cần (bảng có thể tới 15.000 ô, dựng sẵn thì phí)
+function resBlock(b){                         // mỗi nhóm / FC một tbody: bản in không cắt đôi một khối
+  var body = document.createElement('tbody');
+  function add(tr, txt, cls){ var td = tr.appendChild(document.createElement('td')); td.textContent = txt; if (cls) td.className = cls; return td; }
+  b.rows.forEach(function(cells, i){
+    var tr = body.appendChild(document.createElement('tr')), flow = RESULT_ORDER[i], dot = document.createElement('span');
+    if (!i) add(tr, b.head).rowSpan = b.rows.length;
+    dot.className = 'fdot'; dot.style.background = FLOW_COLORS[flow] || '#ccc';
+    var td = add(tr, flowLabel(flow)); td.insertBefore(dot, td.firstChild);
+    cells.forEach(function(c){ add(tr, c[1], c[0]); });
+  });
+  return body;
+}
+function resTail(lines, cols){                // dòng nhắc cuối bảng: [id, chữ]
+  var body = document.createElement('tbody');
+  lines.forEach(function(l){
+    var td = body.appendChild(document.createElement('tr')).appendChild(document.createElement('td'));
+    if (l[0]) td.id = l[0];
+    td.colSpan = cols; td.className = 'dash'; td.textContent = l[1];
+  });
+  return body;
+}
+// Rê chuột vào một ô: tính lời giải thích đúng lúc cần (bảng có thể tới 15.000 ô, tính sẵn thì phí). Ô được giữ lại qua nhiều lần vẽ, mà cùng
+// một người duyệt có thể ra từ luật khác, nên mỗi lần vẽ xong phải tính lại.
 function explainCell(e){
-  var td = e.target.closest && e.target.closest('#flowResult td'), tr = td && td.parentNode, b = tr && resView && resView.blocks[tr.dataset.blk];
-  if (!b || td.title) return;
+  var td = e.target.closest && e.target.closest('#flowResult td'), tr = td && td.parentNode, b = tr && resView && resView.blocks[tr.parentNode.dataset.blk];
+  if (!b || td._for === resView) return;
   var i = td.cellIndex - (tr.cells.length - COLS.length);                         // hàng đầu khối có thêm ô tên nhóm
+  td._for = resView;
   if (i >= 0) td.title = whyText(resView.S, resolveRow(resView.S, b.g, RESULT_ORDER[tr.sectionRowIndex], b.cig)[i]);
 }
 function flowTsv(){

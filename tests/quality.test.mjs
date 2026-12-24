@@ -15,7 +15,7 @@ const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bSav
 const saved = JSON.parse(require_fs().readFileSync(await dl.path(), 'utf8'));
 check('Save writes the current title and clears dirty', saved.roots[0].title === 'Giám đốc' && (await ev(() => dirty)) === false);
 await page.focus('#fC'); await page.keyboard.press('End'); await page.type('#fC', ' Vùng');   // panel vừa vẽ lại: con trỏ ở đầu ô
-const sb = await ev(() => ({ dirty, warn: window.onbeforeunload(), lastSnap: JSON.parse(undoStack[undoStack.length - 1]).roots[0].title, title: nodes.get(rootIds[0]).title }));
+const sb = await ev(() => ({ dirty, warn: window.onbeforeunload(), lastSnap: JSON.parse(undoStack[undoStack.length - 1].ch[0][1]).title, title: nodes.get(rootIds[0]).title }));
 check('REGRESSION (review #1): typing the same field after Save is dirty again, unload warns, undo boundary = saved state', sb.dirty === true && sb.warn === true && sb.lastSnap === 'Giám đốc' && sb.title === 'Giám đốc Vùng', JSON.stringify(sb));
 
 // ---- vẽ theo tab đang mở: 2.000 FC × 50 nhóm, thao tác ở tab Sơ đồ không dựng lại bảng FC / luồng duyệt đang ẩn ----
@@ -37,14 +37,15 @@ const perf = await ev(() => {
   const afterShow = { ...__cnt };
   showTab('org'); showTab('flow');                               // không đổi dữ liệu -> mở lại không vẽ lại
   const afterReshow = { ...__cnt };
-  return { afterRenderAll, afterOrgOps, ms: Math.round(ms), afterShow, afterReshow, rows: document.querySelectorAll('#fcTbody tr').length, stale: { ...staleTabs } };
+  const tb = document.getElementById('fcTbody'), row = tb.querySelector('tr').getBoundingClientRect().height;
+  return { afterRenderAll, afterOrgOps, ms: Math.round(ms), afterShow, afterReshow, rows: Math.round(tb.getBoundingClientRect().height / row), stale: { ...staleTabs } };
 });
 check('renderAll on the org tab renders the chart only (FC table / result untouched)', perf.afterRenderAll.fcs === 0 && perf.afterRenderAll.res === 0 && perf.afterRenderAll.canvas === 1, JSON.stringify(perf.afterRenderAll));
 check('three org mutations with 2,000 FCs never rebuild the hidden FC table or result', perf.afterOrgOps.fcs === 0 && perf.afterOrgOps.res === 0, JSON.stringify(perf.afterOrgOps));
 check('three org mutations with 2,000 FCs take under 150 ms in total (chart re-render only)', perf.ms < 150, perf.ms + ' ms');
 check('opening the stale flow tab renders it exactly once; reopening without changes does not re-render', perf.afterShow.fcs === 1 && perf.afterShow.res === 1 && perf.afterReshow.fcs === 1 && perf.afterReshow.res === 1 && perf.rows === 2000 && !perf.stale.flow, JSON.stringify([perf.afterShow, perf.afterReshow]));
 await page.fill('#fcFilter', 'FC1999');
-await page.evaluate(() => { const inp = [...document.querySelectorAll('#fcTbody tr')].find(tr => tr.style.display !== 'none').querySelector('input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.evaluate(() => { const inp = document.querySelector('#fcTbody tr input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
 await page.waitForTimeout(300);
 const typed = await ev(() => ({ ...__cnt, code: fcs[1999].code, dirty }));
 check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', typed.fcs === 1 && typed.res === 2 && typed.code === 'FC1999X' && typed.dirty, JSON.stringify(typed));
@@ -53,9 +54,9 @@ check('typing in an FC row patches in place: result recomputed once after the de
 const big = await ev(() => {
   fcGroups.forEach(g => { g.byCig = true; }); flowViewByFc = true;
   const t0 = performance.now(); renderFlowResult(); const ms = Math.round(performance.now() - t0);
-  const rows = document.querySelectorAll('#flowResult tr[data-blk]').length, cap = document.getElementById('resCap');
+  const rows = document.querySelectorAll('#flowResult tbody[data-blk] tr').length, cap = document.getElementById('resCap');
   document.getElementById('resFilter').value = 'FC1999'; renderFlowResult();
-  const filtered = document.querySelectorAll('#flowResult tr[data-blk]').length, capAfter = !!document.getElementById('resCap');
+  const filtered = document.querySelectorAll('#flowResult tbody[data-blk] tr').length, capAfter = !!document.getElementById('resCap');
   const t1 = performance.now(); const lines = parsePaste(flowTsv()).filter(r => /^FC\d/.test(r[0])).length; const tsvMs = Math.round(performance.now() - t1);   // ô đầu chứa xuống dòng -> đếm bằng parser, không split
   document.getElementById('resFilter').value = ''; fcGroups.forEach(g => { g.byCig = false; }); flowViewByFc = false; renderFlowResult();
   return { rows, capNote: cap ? cap.textContent : '', ms, filtered, capAfter, lines, tsvMs, capConst: RES_ROW_CAP };

@@ -14,18 +14,20 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const HEADERS = {};
 try{ fs.readFileSync(path.join(root, '_headers'), 'utf8').split('\n').forEach(l => { const m = /^\s+([\w-]+):\s*(.+)$/.exec(l); if (m) HEADERS[m[1]] = m[2]; }); }catch(_){/**/}
 
-export function startServer(){
+// port: cổng cố định (mặc định cổng trống bất kỳ). hook(đường dẫn, req, res) chạy trước cho mỗi request; trả về true = đã tự trả lời
+export function startServer(port, hook){
   return new Promise(function(resolve){
     const srv = http.createServer(function(req, res){
       let p = decodeURIComponent(req.url.split('?')[0]);
       if (p === '/') p = '/index.html';
+      if (hook && hook(p, req, res)) return;
       if (p === '/favicon.ico'){ res.writeHead(204); res.end(); return; }
       const f = path.join(root, p);
       if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()){ res.writeHead(404); res.end(); return; }
       res.writeHead(200, { ...HEADERS, 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
       fs.createReadStream(f).pipe(res);
     });
-    srv.listen(0, '127.0.0.1', function(){ resolve({ srv, url: 'http://127.0.0.1:' + srv.address().port + '/' }); });
+    srv.listen(port || 0, '127.0.0.1', function(){ resolve({ srv, url: 'http://127.0.0.1:' + srv.address().port + '/' }); });
   });
 }
 
@@ -34,7 +36,8 @@ export async function openApp(opts){
   const pw = await import(process.env.PW_MODULE || 'playwright');
   const { srv, url } = await startServer();
   const browser = await pw.chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
-  const page = await browser.newPage({ viewport: { width: opts.width || 1400, height: opts.height || 900 } });
+  // Service worker (sw.js) chỉ có việc ở offline.test.mjs; suite khác chặn nó, vì page.route không thấy request đi qua service worker
+  const page = await browser.newPage({ viewport: { width: opts.width || 1400, height: opts.height || 900 }, serviceWorkers: 'block' });
   // Chromium headless không bao giờ trả lời hộp xin quyền Local Font Access và hộp chọn nơi lưu -> gỡ hai API; test nào cần thì tự mock
   await page.addInitScript(() => { window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; });
   const errors = [];

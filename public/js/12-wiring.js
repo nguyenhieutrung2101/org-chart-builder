@@ -45,11 +45,11 @@
   cw.addEventListener('scroll', syncMiniView);
 })();
 
+// Ctrl+Z lùi, Ctrl+Y hoặc Ctrl+Shift+Z tiến (Mac: ⌘). Ô dán Excel và ô lọc (data-own-undo) có chữ không thuộc tài liệu -> để trình duyệt tự undo.
 document.addEventListener('keydown', function(e){
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z'){
-    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.hasAttribute('data-own-undo'))) return;   // ô dán Excel, ô lọc: chữ trong ô không thuộc tài liệu -> trình duyệt tự undo
-    e.preventDefault(); undo();
-  }
+  var k = String(e.key).toLowerCase(), back = k === 'z' && !e.shiftKey, fwd = k === 'y' || (k === 'z' && e.shiftKey);
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !(back || fwd) || (e.target.hasAttribute && e.target.hasAttribute('data-own-undo'))) return;
+  e.preventDefault(); (back ? undo : redo)();
 });
 
 var curTab = 'org';                            // tab đang mở của module Luồng duyệt
@@ -65,7 +65,7 @@ function showTab(which){
   $('tabBtnVline').classList.toggle('active', which === 'vline');
   $('tabBtnRules').classList.toggle('active', which === 'rules');
   $('tabBtnFlow').classList.toggle('active',  which === 'flow');
-  if (staleTabs[which]) renderTab(which);        // tab có dữ liệu đổi từ lần vẽ cuối -> vẽ đúng lúc mở
+  if (staleTabs[which]) renderTab(which, true);        // tab có dữ liệu đổi từ lần vẽ cuối -> vẽ đúng lúc mở
 }
 $('tabBtnOrg').onclick   = function(){ showTab('org'); };
 $('tabBtnVline').onclick = function(){ showTab('vline'); };
@@ -166,6 +166,7 @@ $('fileIn').onchange = function(e){
 $('bCopy').onclick   = copyTable;
 $('bDrawio').onclick = exportDrawio;
 $('bUndo').onclick   = undo;
+$('bRedo').onclick   = redo;
 $('bUnfocus').onclick= clearFocus;
 
 $('bAddFreeRole').onclick = addFreeRole;
@@ -174,8 +175,8 @@ $('bAddCig').onclick   = addCig;
 
 $('bAddGrp').onclick = addGroup;
 $('bAddFc').onclick  = addFc;
-$('fcFilter').oninput  = applyFcFilter;
-$('grpFilter').oninput = applyGrpFilter;
+$('fcFilter').oninput  = renderFcs;
+$('grpFilter').oninput = renderGroups;
 
 // Ẩn/hiện cả khu nhập liệu (Nhóm FC / FC) — chỉ còn bảng luồng duyệt
 var inputsHidden = false;
@@ -226,6 +227,7 @@ var tblCollapsed = true;                       // Bảng phân cấp mặc đị
 function applyTblCollapsed(){
   $('tblHost').style.display = tblCollapsed ? 'none' : 'flex';
   $('tableSec').classList.toggle('collapsed', tblCollapsed);
+  if (MOD === 'flow' && curTab === 'org') renderTable(layout());
   refreshStateLabels();
 }
 $('bTgl').onclick = function(){ tblCollapsed = !tblCollapsed; applyTblCollapsed(); };
@@ -367,10 +369,19 @@ wireCollapse('tglDPage', 'dPageBody', 'dPageSec');
   }, { passive:false });
 })();
 
-window.onbeforeunload = function(){ return dirty ? true : null; };   // dirty đã bao trùm mọi dữ liệu (FC, luật, ngành dọc…), không chỉ box sơ đồ
+window.onbeforeunload = function(){ if (dirty) draftFlush(); return dirty ? true : null; };   // dirty đã bao trùm mọi dữ liệu (FC, luật, ngành dọc…), không chỉ box sơ đồ
+document.addEventListener('visibilitychange', function(){ if (document.hidden) draftFlush(); });
+$('draftLater').onclick = function(){ draftList = []; renderDrafts(); };      // để sau: bản nháp còn nguyên, lần mở app sau hỏi lại
 
 seedRules();
 $('ver').textContent = $('verCorner').textContent = 'version ' + APP_VER;
 applyStatic();
-applyTblCollapsed();
+applyTblCollapsed(); docButtons();
 showModule(moduleFromHash());
+draftOffer();
+// Dùng được khi mất mạng: sw.js giữ một bộ của app trên máy này. Bộ đó được lưu lần đầu tiên mở app, và so lại với máy chủ mỗi lần mở sau.
+// Trình duyệt không có service worker hoặc không cho (mở từ file, cửa sổ ẩn danh…) thì app vẫn chạy như thường, chỉ là mất mạng thì không mở lại được.
+window.addEventListener('load', function(){
+  new Promise(function(ok){ ok(navigator.serviceWorker.register('sw.js', { updateViaCache:'none' })); })
+    .then(function(r){ if (r.active) r.active.postMessage('refresh'); }).catch(function(){});
+});

@@ -1,0 +1,89 @@
+// Dùng app khi mất mạng (public/sw.js). Mỗi phần có một máy chủ riêng đổi được trạng thái: chạy bản mới, trả lỗi, trả lời chậm, tắt hẳn.
+// Mỗi file máy chủ gửi đi đều mang dấu của bản deploy, nên biết được một trang có trộn hai bản với nhau hay không.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { openApp, startServer, finish } from './_browser.mjs';
+const { browser, page: first, close } = await openApp(); await first.close();
+const R = []; const check = (n, ok, x) => R.push((ok ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  → ' + x : ''));
+const errors = [], root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+// ---- danh sách file trong sw.js phải đủ ----
+const FILES = eval(/const FILES = (\[[\s\S]*?\]);/.exec(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'))[1]);
+const onDisk = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter(d => d.isFile()).map(d => path.relative(root, path.join(d.parentPath || d.path, d.name)).split(path.sep).join('/'))
+  .filter(f => !/^(_headers|sw\.js)$|(^|\/)(LICENSE[^/]*|README\.md)$/.test(f)).map(f => f === 'index.html' ? './' : f);
+const missing = onDisk.filter(f => !FILES.includes(f)), extra = FILES.filter(f => !onDisk.includes(f));
+check('sw.js lists every file the app needs, and no file that does not exist', !missing.length && !extra.length && FILES.length === new Set(FILES).size, JSON.stringify({ missing, extra, n: FILES.length }));
+
+// server: { build, down, cut (biểu thức: các file bị đứt kết nối giữa chừng), slow (ms, chỉ trang chính), bad(đường dẫn) -> mã lỗi, sw(chữ của sw.js) }; log = các request đã tới máy chủ, opened = số lần trang chính được hỏi để mở
+async function part(name, fn){
+  const S = { build: 'v1', down: false, cut: null, slow: 0, bad: () => 0, sw: null, log: [], opened: 0 };
+  const { srv, url } = await startServer(0, (p, req, res) => {
+    S.log.push(req.method + ' ' + p); if (req.headers['sec-fetch-mode'] === 'navigate') S.opened++;
+    if (S.down || (S.cut && S.cut.test(p))){ req.socket.destroy(); return true; }
+    const f = path.join(root, p), code = S.bad(p); if (code){ res.writeHead(code); res.end('broken'); return true; }
+    if (!fs.existsSync(f) || (p === '/sw.js' && !S.sw)) return false;
+    let body = fs.readFileSync(f); if (p === '/sw.js') body = Buffer.from(S.sw(body.toString())); if (/\/js\/\d\w*-.*\.js$/.test(p)) body = Buffer.concat([body, Buffer.from('\n(window.__builds = window.__builds || []).push("' + S.build + '");\n')]);
+    if (p === '/index.html') body = Buffer.from(body.toString().replace('<head>', '<head><meta name="build" content="' + S.build + '">'));
+    const tag = '"' + crypto.createHash('sha1').update(body).digest('hex') + '"', head = { etag: tag, 'cache-control': 'public, max-age=0, must-revalidate', 'content-type': { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' }[path.extname(f)] || 'text/plain',
+      'content-security-policy': /Content-Security-Policy: (.+)/.exec(fs.readFileSync(path.join(root, '_headers'), 'utf8'))[1] };
+    const send = () => { if (req.headers['if-none-match'] === tag){ res.writeHead(304, head); res.end(); } else { res.writeHead(200, { ...head, 'content-length': body.length }); res.end(req.method === 'HEAD' ? undefined : body); } };
+    if (S.slow && p === '/index.html') setTimeout(send, S.slow); else send();
+    return true;
+  });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } }); ctx.setDefaultTimeout(15000);
+  await ctx.addInitScript(() => { window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; localStorage.setItem('ob_lang', 'vi'); });
+  const page = await ctx.newPage(); page.on('pageerror', e => { if (!S.cut) errors.push(name + ': ' + e.message); }); page.on('dialog', d => d.accept());
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(name + ': ' + m.text()); });
+  const ready = () => page.evaluate(() => navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller || new Promise(ok => navigator.serviceWorker.addEventListener('controllerchange', ok))).then(() => 1));
+  // bản deploy của trang đang mở: của index.html và của từng file js đã chạy
+  const build = () => page.evaluate(() => { const b = new Set([document.querySelector('meta[name=build]').content].concat(window.__builds)); return [...b].join('+') + ' x' + window.__builds.length + (document.getElementById('ver').textContent ? '' : ' no version'); });
+  const stored = (want) => page.evaluate(async (w) => { for (let i = 0; i < 80; i++){ const r = await (await caches.open('orgbuilder')).match('./'); if (r && (await r.text()).includes('content="' + w + '"')) return; await new Promise(ok => setTimeout(ok, 50)); } throw new Error('the stored copy never became ' + w); }, want);
+  try { await fn({ S, page, url, ready, build, stored }); } catch (e) { check(name + ': ran to the end', false, e.message.split('\n')[0]); }
+  await ctx.close(); srv.closeAllConnections(); srv.close();
+}
+const N = FILES.filter(f => /^js\/\d/.test(f)).length;
+
+await Promise.all([
+part('offline', async ({ S, page, url, ready, build }) => {
+  await page.goto(url + '#flow'); await ready();
+  const kept = await page.evaluate(() => caches.open('orgbuilder').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname.slice(1)))), online = await build();
+  check('the first visit stores the whole app on this machine', online === 'v1 x' + N && kept.length === FILES.length && FILES.every(f => kept.includes(f === './' ? '' : f)), online + ', ' + kept.length + ' files');
+  await page.evaluate(() => { addRoot(); mutate(null, () => { nodes.get(rootIds[0]).title = 'Tổng giám đốc'; doc.header = 'OFFLINE'; }); return new Promise(ok => setTimeout(ok, 1300)); });
+  S.down = true; S.log.length = 0;
+  await page.goto(url + 'index.html'); const off = await build(), card = await page.evaluate(() => new Promise(ok => setTimeout(ok, 300)).then(() => !document.getElementById('draftCard').hidden));
+  check('server unreachable: the app opens from the stored copy, and still offers the unsaved work', off === 'v1 x' + N && card, off + ', draft offered: ' + card);
+  await page.click('#draftRows button'); await page.evaluate(() => { showModule('doc'); });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bPdf')]), pdf = fs.readFileSync(await dl.path());
+  const fonts = [...new Set(pdf.toString('latin1').match(/LiberationSans[\w-]*/g) || [])];
+  check('server unreachable: the PDF is made too, with its fonts', dl.suggestedFilename() === 'OFFLINE.pdf' && pdf.subarray(0, 5).toString() === '%PDF-' && fonts.length === 4, dl.suggestedFilename() + ', ' + pdf.length + ' bytes, ' + fonts.join(' '));
+  S.down = false; const other = await page.evaluate(() => fetch('nothing-here.txt').then(r => r.status)); check('anything that is not a file of the app goes straight to the server', other === 404 && S.log.includes('GET /nothing-here.txt'), String(other));
+}),
+part('new version', async ({ S, page, url, ready, build, stored }) => {
+  await page.goto(url + '#flow'); await ready(); S.log.length = 0;
+  await page.reload(); await page.waitForFunction(() => document.readyState === 'complete'); await page.waitForTimeout(700);
+  const quiet = S.log.filter(x => /^GET .*(fonts|vendor)/.test(x)).length, asked = S.log.filter(x => /^HEAD /.test(x)).length;
+  check('nothing new on the server: the stored copy is compared, not downloaded again', !quiet && asked === FILES.length, asked + ' HEAD, ' + quiet + ' downloads');
+  S.build = 'v2'; await page.reload(); const now = await build(); check('a new version on the server shows on the very next load, never the stored one', now === 'v2 x' + N, now);
+  await stored('v2'); S.down = true; await page.reload(); const off = await build(); check('and it replaces the stored copy: unreachable again, the new version opens', off === 'v2 x' + N, off);
+  S.down = false; S.build = 'v3'; S.bad = (p) => /Serif-Bold\.ttf/.test(p) ? 500 : 0; await page.reload(); const half = await build(); await page.waitForTimeout(900);
+  S.down = true; await page.reload(); const kept = await build(); check('when one file of a newer version cannot be fetched, the stored copy stays whole: no mix of two versions', half === 'v3 x' + N && kept === 'v2 x' + N, half + ' then ' + kept);
+  S.down = false; S.bad = () => 503; await page.reload(); const err = await build(); check('a server that answers with an error counts as unreachable', err === 'v2 x' + N, err);
+}),
+part('cut off while loading', async ({ S, page, url, ready, build, stored }) => {
+  S.sw = (x) => x.replace('AFTER_CUT = 60000', 'AFTER_CUT = 2500'); await page.goto(url + '#flow'); await ready(); S.build = 'v2'; S.cut = /08-flow\.js$/; S.opened = 0;
+  await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 5000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]), t0 = Date.now();
+  check('the connection drops while a newer version is loading: the stored copy opens instead, no mix of two versions', one === 'v1 x' + N && S.opened === 1, one + ', asked the server for the page ' + S.opened + ' time(s)');
+  S.cut = null; await page.reload(); await stored('v2'); await page.reload(); const two = await build(); check('and the newer version opens as soon as it has been stored', two === 'v2 x' + N && S.opened === 1, two + ', ' + S.opened + ' time(s)');
+  S.build = 'v3'; await page.waitForTimeout(Math.max(0, 2600 - (Date.now() - t0))); await page.reload(); const three = await build(); check('and a while later pages come from the server again', three === 'v3 x' + N && S.opened === 2, three + ', ' + S.opened + ' time(s)');
+}),
+part('slow server', async ({ S, page, url, ready, build }) => {
+  await page.goto(url + '#flow'); await ready(); S.build = 'v2'; S.slow = 20000;
+  const s = Date.now(); await page.reload(); const ms = Date.now() - s, b = await build();
+  check('no answer from the server within 4 seconds: the stored copy opens, every file from the same version', b === 'v1 x' + N && ms > 3500 && ms < 9000, b + ' after ' + ms + ' ms');
+})
+]);
+check('no page errors', errors.length === 0, errors.slice(0, 4).join(' | '));
+await close();
+finish(R);

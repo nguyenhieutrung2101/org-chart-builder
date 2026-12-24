@@ -230,10 +230,8 @@ function renderCigToggle(rebuild){
   $('scenNote').textContent = !curCig ? t('scenCommonNote') : tf(n ? 'scenOwn' : 'scenFollow', { code: cigCode(curCig), n: n });
   $('bFollowAll').hidden = !n;
 }
-function scenLabel(id){                             // "Chung" / "CI-SM · 2" (2 ô riêng)
-  var n = ownCount(id);
-  return id ? cigCode(id) + (n ? ' · ' + n : '') : t('scenCommon');
-}
+function scenName(id){ return id ? cigCode(id) : t('scenCommon'); }
+function scenLabel(id){ var n = ownCount(id); return scenName(id) + (n ? ' · ' + n : ''); }      // "Chung" / "CI-SM · 2" (2 ô riêng)
 function renderCigs(){
   var tb = $('cigTbody'); if (!tb) return;
   tb.innerHTML = '';

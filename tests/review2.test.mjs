@@ -55,15 +55,15 @@ const d = await ev(() => {
   fcGroups[4].name = 'Đổi tên'; patchGroupOptionLabels(fcGroups[4]);
   out.renamed = sel.options[1].textContent;
   // delete the group f2 belongs to -> its select falls back to "no group"
-  delGroup(fcGroups[4], null);
+  delGroup(fcGroups[4]);
   out.afterDel = { gid: fcs[1].groupId, opts: sel.options.length, val: sel.value, groups: fcGroups.length };
   // filters
-  document.getElementById('fcFilter').value = 'nhóm 3'; applyFcFilter();
-  out.visibleByGroupName = [...document.querySelectorAll('#fcTbody tr')].filter(tr => tr.style.display !== 'none').length;
-  document.getElementById('fcFilter').value = ''; applyFcFilter();
-  document.getElementById('grpFilter').value = 'FCG1'; applyGrpFilter();
-  out.visibleGroups = [...document.querySelectorAll('#grpTbody tr[data-gid]')].filter(tr => tr.style.display !== 'none').length;
-  document.getElementById('grpFilter').value = ''; applyGrpFilter();
+  document.getElementById('fcFilter').value = 'nhóm 3'; renderFcs();
+  out.visibleByGroupName = document.querySelectorAll('#fcTbody tr').length;
+  document.getElementById('fcFilter').value = ''; renderFcs();
+  document.getElementById('grpFilter').value = 'FCG1'; renderGroups();
+  out.visibleGroups = document.querySelectorAll('#grpTbody tr[data-gid]').length;
+  document.getElementById('grpFilter').value = ''; renderGroups();
   // flowBlocks equivalence: group view codes + FC view group labels
   const gv = flowBlocks(approvalState()); flowViewByFc = true; const fv = flowBlocks(approvalState()); flowViewByFc = false;
   out.groupViewFcLine = gv.find(b => b.head.startsWith('FCG3 ')).head.split('\n').pop();
@@ -81,7 +81,7 @@ check('#3 new group selectable on focus', d.hasNew && d.fullCount === 32, JSON.s
 check('#3 rename patches compact label', d.renamed.indexOf('Đổi tên') >= 0, d.renamed);
 check('#3 delGroup detaches FC and resets its dropdown', d.afterDel.gid === null && d.afterDel.opts === 1 && d.afterDel.val === '' && d.afterDel.groups === 30, JSON.stringify(d.afterDel));
 check('#3 FC filter by group name still works', d.visibleByGroupName > 0, String(d.visibleByGroupName));
-check('#3 group filter still works', d.visibleGroups === 12, String(d.visibleGroups));   // FCG1, FCG10..FCG19, FCGNEW
+check('#3 group filter still works', d.visibleGroups === 11, String(d.visibleGroups));   // FCG1, FCG10..FCG19
 check('#3 flowBlocks group view lists FC codes', /^FC: FC3, FC33, FC93/.test(d.groupViewFcLine), d.groupViewFcLine);
 check('#3 flowBlocks FC view resolves group + no-group', d.fcViewGroupLine.indexOf('FCG3') >= 0 && d.fcViewNoGroup === d.noGroupLabel, d.fcViewGroupLine + ' | ' + d.fcViewNoGroup);
 check('no page/console errors', errors.length === 0, errors.join(' | '));

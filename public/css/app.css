@@ -62,6 +62,18 @@ button.busy::after{content:"...";display:inline-block;width:0;overflow:hidden;ve
      transform:translate(-50%,240%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:var(--r);
      font-size:13px;font-weight:700;line-height:1.4;transition:transform .35s var(--ease)}
 #msg.show{transform:translate(-50%,0)}
+#bSave{position:relative}
+#bSave.unsaved::after{content:"";position:absolute;right:-5px;top:-5px;width:11px;height:11px;border:2px solid var(--ink);border-radius:50%;background:var(--coral)}   /* chấm: còn thay đổi chưa vào file */
+/* Hỏi khôi phục bản nháp: thẻ nổi góc dưới phải, không xô nội dung bên dưới */
+#draftCard{position:fixed;right:16px;bottom:16px;z-index:25;width:min(430px,calc(100vw - 32px));border:var(--bd);border-radius:var(--r);box-shadow:var(--sh4);
+           background:var(--paper);padding:12px 14px;animation:rise .25s var(--ease)}
+#draftCard[hidden]{display:none}
+[data-mod="landing"] #draftCard{top:16px;bottom:auto}      /* màn hình chọn module: góc dưới là tên module, góc trên trống */
+#draftCard .cardH{margin-bottom:4px} #draftLater{margin-left:auto}
+.draftRow{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:9px;border-top:2px solid var(--line)}
+.draftRow>div{flex:1;min-width:0}
+.draftRow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.draftRow span{display:block;font-size:12px;line-height:1.35;color:var(--muted)}
 
 /* Scrollbar cùng ngôn ngữ thiết kế: máng kem, con trượt vàng viền mực */
 ::-webkit-scrollbar{width:13px;height:13px}
@@ -182,7 +194,7 @@ main{flex:1;min-height:0;display:flex;position:relative}   /* neo minimap overla
 
 /* Khung bảng dùng chung: cột CỐ ĐỊNH độ rộng (colgroup) + cuộn ngang/dọc */
 .scrollTbl{overflow:auto;border:var(--bd);border-radius:var(--r);max-width:100%;min-height:0;
-           background:var(--paper)}
+           background:var(--paper);scroll-padding-top:28px}   /* cuộn tới một dòng thì dừng ngay dưới hàng tiêu đề, không nằm khuất sau nó */
 table{border-collapse:separate;border-spacing:0;font-size:12.5px}
 th,td{border-right:2px solid var(--line);border-bottom:2px solid var(--line);
       padding:4px 8px;text-align:left;vertical-align:top}
@@ -373,8 +385,11 @@ body.rdrag #ruleTbl td.slot > *{pointer-events:none}   /* đang kéo box: con c�
 /* nút ✕ trong ô bảng: gọn lại cho vừa cột hẹp */
 #grpTbl button,#fcTbl button{padding:2px 7px;font-size:12px;box-shadow:1px 1px 0 var(--ink)}
 #grpTbl button:hover,#fcTbl button:hover{transform:translate(1px,1px)}
+#grpTbl .cigTgl{white-space:nowrap;padding:2px 5px}      /* màn hình hẹp: chữ không xuống dòng, hàng nào cũng cao như nhau */
 /* Bảng Nhóm FC + FC: input trần trong ô, lọc nhanh, cuộn riêng ~1/2 view, hàng đầu freeze (th sticky) */
-.inScroll{max-height:48vh;overflow-x:hidden}   /* tab Luồng duyệt: chỉ cuộn dọc */
+.inScroll{max-height:48vh;overflow-x:hidden;overflow-anchor:none}   /* tab Luồng duyệt: chỉ cuộn dọc; chiều cao do winTable giữ, trình duyệt không tự chỉnh chỗ cuộn */
+.inScroll tr:last-child td{border-bottom:2px solid transparent}     /* winTable cần mọi dòng cao bằng nhau, kể cả dòng cuối */
+.inScroll tr.gap td{padding:0;border:none;background-image:linear-gradient(to top,var(--line) 2px,transparent 2px)}   /* chỗ của các dòng chưa dựng: vẫn kẻ dòng, kéo thanh cuộn thật nhanh không thấy mảng trắng */
 .resScroll{flex:1;min-height:0;overflow-x:hidden}   /* cuộn dọc; header freeze nhờ th sticky */
 #fcTbl{width:100%;table-layout:fixed}          /* cột chia %, không bao giờ tràn ngang */
 #grpTbl{width:100%;table-layout:fixed}
@@ -522,7 +537,8 @@ html[lang="vi"] .entry.new .ver::after{content:"mới"}
 #docWrap{flex:1;overflow:auto;background:var(--wash);padding:22px;cursor:grab;touch-action:none;user-select:none}
 #docWrap.panning{cursor:grabbing}
 #docPage{display:inline-block;vertical-align:top}
-#docPage svg{display:block;background:#fff;border:var(--bd);box-shadow:4px 4px 0 var(--ink)}
+#docPage svg{display:block;background:#fff;border:var(--bd);box-shadow:4px 4px 0 var(--ink);
+             text-rendering:geometricPrecision}           /* chữ co giãn đều theo zoom: rộng đúng như lúc in, và zoom không phải dàn lại từng dòng */
 #dpanel{width:300px;flex:none;overflow:auto;border-left:var(--bd);background:var(--wash);padding:10px;display:flex;flex-direction:column;gap:10px}
 .dcard{border:var(--bd);border-radius:var(--r);box-shadow:var(--sh);background:var(--paper);padding:10px}
 .dcard.collapsed>.cardH{border-bottom:none;margin-bottom:0}
@@ -545,7 +561,7 @@ html[lang="vi"] .entry.new .ver::after{content:"mới"}
 .dbox.sel rect.bg{stroke:#6B8FE8;stroke-width:0.9}
 .dbox.flash rect.bg{animation:dflash .3s var(--ease)}                 /* vừa chọn: viền xanh dày rồi thu về */
 @keyframes dflash{from{stroke-width:2.4}}
-.dbox.pop{animation:pop .2s var(--ease);transform-box:fill-box;transform-origin:center}
+.dbox.pop>*{animation:pop .2s var(--ease);transform-box:fill-box;transform-origin:center}   /* chạy trên ruột box: transform của chính .dbox là vị trí của nó */
 .dbox.drag{filter:drop-shadow(0.7px 0.7px 0 rgba(31,27,22,.45))}     /* box đang kéo đổi hàng: nâng lên */
 .drows.in{animation:fadeIn .15s var(--ease)}                          /* đường kẻ hàng hiện dần lần đầu trong một lượt kéo */
 @media (prefers-reduced-motion:reduce){

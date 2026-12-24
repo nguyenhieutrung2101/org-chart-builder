@@ -53,7 +53,6 @@ var miniScale = 1;
 function renderMinimap(L){
   var mm = $('minimap'), svg = $('miniSvg');
   if (!mm || !svg) return;
-  if (!L.vis.size){ mm.classList.add('hidden'); return; }
   // Khung minimap co đúng theo tỉ lệ sơ đồ (MMW×MMH chỉ là ngân sách tối đa) —
   // sơ đồ ngang dài không còn để trống một dải to bên dưới.
   miniScale = Math.min(MMW / worldW, MMH / worldH);
@@ -61,21 +60,14 @@ function renderMinimap(L){
   mm.style.height = Math.round(worldH * miniScale) + 'px';
   svg.setAttribute('viewBox', '0 0 ' + worldW + ' ' + worldH);
   svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
-  var NS = 'http://www.w3.org/2000/svg';
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  L.vis.forEach(function(id){
-    var n = nodes.get(id), p = L.pos.get(id);
-    var r = document.createElementNS(NS, 'rect');
-    r.setAttribute('data-id', id);
-    r.setAttribute('x', p.x); r.setAttribute('y', p.y);
-    r.setAttribute('width', BW); r.setAttribute('height', BH);
-    r.setAttribute('fill', TCOLOR[n.t] || '#ffffff');
-    r.setAttribute('stroke', id === sel ? '#6B8FE8' : '#1F1B16');
-    r.setAttribute('stroke-width', id === sel ? 8 : 3);
-    svg.appendChild(r);
+  keyed(svg, Array.from(L.vis), function(id){ return nodes.get(id).t; }, function(id){
+    return sv('rect', { 'data-id':id, width:BW, height:BH, fill:TCOLOR[nodes.get(id).t] || '#ffffff' });
+  }).forEach(function(k, id){
+    var p = L.pos.get(id); put(k.el, 'x', p.x); put(k.el, 'y', p.y); miniSel(k.el, id === sel);
   });
   syncMiniView();
 }
+function miniSel(r, on){ put(r, 'stroke', on ? '#6B8FE8' : INK); put(r, 'stroke-width', on ? 8 : 3); }
 // Ô viewport trên minimap = vùng world đang hiển thị; đồng thời tự ẩn khi cả sơ đồ đã lọt viewport.
 function syncMiniView(){
   var mm = $('minimap'), mv = $('miniView'), cw = $('canvasWrap');
