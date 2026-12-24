@@ -113,7 +113,7 @@ part('In và zoom', '#flow', async (page, ev) => {
   const pages = async () => ((await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page(?!s)/g) || []).length;
   const tab = async (t) => { await ev((t) => { showTab(t); window.dispatchEvent(new Event('beforeprint')); }, t); };
   await tab('flow');
-  const f = await vis(['#flowResult table', '#flowResult thead', '#resMode', 'header', '#flowInputs', '#resFilter', '#tabOrg']), fp = await ev(() => ({ page: document.getElementById('printPage').textContent, ov: getComputedStyle(document.querySelector('#flowResult .scrollTbl')).overflowY, brk: getComputedStyle(document.querySelector('#flowResult tbody')).breakInside, rows: document.querySelectorAll('#flowResult tr[data-blk]').length })), fn = await pages();
+  const f = await vis(['#flowResult table', '#flowResult thead', '#resMode', 'header', '#flowInputs', '#resFilter', '#tabOrg']), fp = await ev(() => ({ page: document.getElementById('printPage').textContent, ov: getComputedStyle(document.querySelector('#flowResult .scrollTbl')).overflowY, brk: getComputedStyle(document.querySelector('#flowResult tbody')).breakInside, rows: document.querySelectorAll('#flowResult tbody[data-blk] tr').length })), fn = await pages();
   check('REGRESSION C8: printing the approval-flow tab gives the whole table with its rule mode and a repeating header, no buttons, no input area, no group cut in two', f.join() === '1,1,1,0,0,0,0' && /A4 landscape/.test(fp.page) && fp.ov === 'visible' && fp.brk === 'avoid' && fp.rows === 60 && fn >= 3, JSON.stringify([f, fp, fn]));
   await tab('org'); const o = await vis(['#canvas', '#canvas .node', 'header', '#orgBar', '#panel', '#minimap', '#tabFlow']), oz = await ev(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return [r.width, r.height]; }), on = await pages();
   check('REGRESSION C8: printing the chart tab puts the whole chart on one landscape page', o.join() === '1,1,0,0,0,0,0' && oz[0] <= 1050 && oz[1] <= 720 && on === 1, JSON.stringify([o, oz, on]));
@@ -132,13 +132,14 @@ part('Hoàn tác và nhập liệu', '#flow', async (page, ev) => {
   const a = await st(); await page.click('#fcFilter'); await page.keyboard.type('fc1'); await page.keyboard.press('Control+z'); const b = await st(), fv = await page.inputValue('#fcFilter');
   check('REGRESSION B3: Ctrl+Z in a filter box undoes the typing there, never the document', a.u === b.u && a.fcs === b.fcs && fv !== 'fc1', JSON.stringify([a, b, fv]));
   // D3: lọc theo mã nhóm
-  await page.fill('#fcFilter', 'fcg07'); const shown = await ev(() => [...document.querySelectorAll('#fcTbody tr')].filter(x => x.style.display !== 'none').length);
+  await page.fill('#fcFilter', 'fcg07'); const shown = await ev(() => document.querySelectorAll('#fcTbody tr').length);
   check('REGRESSION D3: the Fund Center filter finds rows by group code', shown === 5, String(shown));
   // D2: thêm dòng khi đang lọc / khi bảng dài
-  await page.click('#bAddFc'); const row = await ev(() => { const tr = document.querySelector('#fcTbody').lastElementChild, sc = tr.closest('.scrollTbl').getBoundingClientRect(), r = tr.getBoundingClientRect(); return { flt: document.getElementById('fcFilter').value, vis: tr.style.display !== 'none' && r.top >= sc.top - 1 && r.bottom <= sc.bottom + 1, focus: tr.contains(document.activeElement) }; });
+  await page.click('#bAddFc'); const row = await ev(() => { const tr = document.querySelector('#fcTbody').lastElementChild, sc = tr.closest('.scrollTbl').getBoundingClientRect(), r = tr.getBoundingClientRect(); return { flt: document.getElementById('fcFilter').value, vis: r.top >= sc.top - 1 && r.bottom <= sc.bottom + 1, focus: tr.contains(document.activeElement) }; });
   await page.click('#bAddGrp'); const row2 = await ev(() => { const tr = document.querySelector('#grpTbody').lastElementChild, sc = tr.closest('.scrollTbl').getBoundingClientRect(), r = tr.getBoundingClientRect(); return { vis: r.top >= sc.top - 1 && r.bottom <= sc.bottom + 1, focus: tr.contains(document.activeElement) }; });
   check('REGRESSION D2: a new Fund Center / group row is always visible (filter cleared, scrolled to) with the cursor in it', row.flt === '' && row.vis && row.focus && row2.vis && row2.focus, JSON.stringify([row, row2]));
   // B4: con trỏ về đúng ô sau Undo
+  await ev(() => { document.querySelector('#fcTbody').closest('.scrollTbl').scrollTop = 0; });
   const cell = '#fcTbody tr[data-fcid="f5"] input >> nth=1'; await page.click(cell); await page.keyboard.press('End'); await page.keyboard.type(' mới'); await page.keyboard.press('Control+z');
   const foc = await ev(() => { const e = document.activeElement, tr = e.closest('tr'); return { row: tr && tr.dataset.fcid, i: tr ? [...tr.querySelectorAll('input,select')].indexOf(e) : -1, v: e.value }; });
   check('REGRESSION B4: after Ctrl+Z the cursor is back in the same cell, so typing can go on', foc.row === 'f5' && foc.i === 1 && foc.v === 'Fund 4', JSON.stringify(foc));

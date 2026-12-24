@@ -37,14 +37,15 @@ const perf = await ev(() => {
   const afterShow = { ...__cnt };
   showTab('org'); showTab('flow');                               // không đổi dữ liệu -> mở lại không vẽ lại
   const afterReshow = { ...__cnt };
-  return { afterRenderAll, afterOrgOps, ms: Math.round(ms), afterShow, afterReshow, rows: document.querySelectorAll('#fcTbody tr').length, stale: { ...staleTabs } };
+  const tb = document.getElementById('fcTbody'), row = tb.querySelector('tr').getBoundingClientRect().height;
+  return { afterRenderAll, afterOrgOps, ms: Math.round(ms), afterShow, afterReshow, rows: Math.round(tb.getBoundingClientRect().height / row), stale: { ...staleTabs } };
 });
 check('renderAll on the org tab renders the chart only (FC table / result untouched)', perf.afterRenderAll.fcs === 0 && perf.afterRenderAll.res === 0 && perf.afterRenderAll.canvas === 1, JSON.stringify(perf.afterRenderAll));
 check('three org mutations with 2,000 FCs never rebuild the hidden FC table or result', perf.afterOrgOps.fcs === 0 && perf.afterOrgOps.res === 0, JSON.stringify(perf.afterOrgOps));
 check('three org mutations with 2,000 FCs take under 150 ms in total (chart re-render only)', perf.ms < 150, perf.ms + ' ms');
 check('opening the stale flow tab renders it exactly once; reopening without changes does not re-render', perf.afterShow.fcs === 1 && perf.afterShow.res === 1 && perf.afterReshow.fcs === 1 && perf.afterReshow.res === 1 && perf.rows === 2000 && !perf.stale.flow, JSON.stringify([perf.afterShow, perf.afterReshow]));
 await page.fill('#fcFilter', 'FC1999');
-await page.evaluate(() => { const inp = [...document.querySelectorAll('#fcTbody tr')].find(tr => tr.style.display !== 'none').querySelector('input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.evaluate(() => { const inp = document.querySelector('#fcTbody tr input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
 await page.waitForTimeout(300);
 const typed = await ev(() => ({ ...__cnt, code: fcs[1999].code, dirty }));
 check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', typed.fcs === 1 && typed.res === 2 && typed.code === 'FC1999X' && typed.dirty, JSON.stringify(typed));
@@ -53,9 +54,9 @@ check('typing in an FC row patches in place: result recomputed once after the de
 const big = await ev(() => {
   fcGroups.forEach(g => { g.byCig = true; }); flowViewByFc = true;
   const t0 = performance.now(); renderFlowResult(); const ms = Math.round(performance.now() - t0);
-  const rows = document.querySelectorAll('#flowResult tr[data-blk]').length, cap = document.getElementById('resCap');
+  const rows = document.querySelectorAll('#flowResult tbody[data-blk] tr').length, cap = document.getElementById('resCap');
   document.getElementById('resFilter').value = 'FC1999'; renderFlowResult();
-  const filtered = document.querySelectorAll('#flowResult tr[data-blk]').length, capAfter = !!document.getElementById('resCap');
+  const filtered = document.querySelectorAll('#flowResult tbody[data-blk] tr').length, capAfter = !!document.getElementById('resCap');
   const t1 = performance.now(); const lines = parsePaste(flowTsv()).filter(r => /^FC\d/.test(r[0])).length; const tsvMs = Math.round(performance.now() - t1);   // ô đầu chứa xuống dòng -> đếm bằng parser, không split
   document.getElementById('resFilter').value = ''; fcGroups.forEach(g => { g.byCig = false; }); flowViewByFc = false; renderFlowResult();
   return { rows, capNote: cap ? cap.textContent : '', ms, filtered, capAfter, lines, tsvMs, capConst: RES_ROW_CAP };

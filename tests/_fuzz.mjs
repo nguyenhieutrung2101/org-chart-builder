@@ -5,17 +5,12 @@ import { loadApp, rng } from './_node.mjs';
 const sorted = (x) => (x && typeof x === 'object') ? Object.keys(x).sort().map(k => [k, sorted(x[k])]) : x;
 const textOf = (d) => JSON.stringify([{ ...d, ruleGrids: 0, vlineGrids: 0 }, sorted(d.ruleGrids), sorted(d.vlineGrids)]);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-// `steps` thao tác ngẫu nhiên qua API công khai. Sau mỗi bước: bất biến rỗng; thao tác thêm bước lịch sử (kể cả khi stack đã đầy: nhận ra qua
-// việc đỉnh stack đổi) thì Undo phải về đúng trạng thái trước, Redo phải về đúng trạng thái sau;
-// mỗi 25 bước: serialize -> applyState -> serialize idempotent;
-// mỗi 250 bước và lúc cuối: lùi hết lịch sử rồi tiến hết, từng bước khớp với bản chụp lúc nó xảy ra, và cờ "chưa lưu" chỉ tắt ở đúng bản đã lưu
-function fuzz(seed, steps){
-  const A = loadApp(); const rnd = rng(seed);
-  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-  const word = () => pick(['ALPHA', 'BETA', 'GAMMA', 'ĐỘI 1', 'PHÒNG KẾ TOÁN', 'X Y Z', '=cmd', 'constructor', 'Tên "kép"', '']);
+// Mọi thao tác người dùng làm được với tài liệu. A = nơi chứa các hàm của app: vm context của Node (fuzz ở đây), hoặc window (redraw.test.mjs
+// gửi nguyên hàm này vào trang), nên bên trong chỉ được dùng tham số.
+export function fuzzOps(A, rnd, pick, word){
   // một chip đang thấy trên ma trận của bộ luật đang chọn (kể cả chip CIG đang theo Chung): [luồng, cột, phạm vi]
   const chip = (ok) => { const all = []; A.FLOWS.forEach(f => A.COLS.forEach(c => { const cell = A.ruleCell(A.curCig, f, c); A.cellScopes(cell).forEach(s => { if (!ok || ok(cell[s])) all.push([f, c, s]); }); })); return all.length ? pick(all) : null; };
-  const ops = [
+  return [
     () => A.addRoot(),
     () => { const ids = [...A.nodes.keys()]; if (ids.length) A.addChild(pick(ids)); },
     () => { const ids = [...A.nodes.keys()]; if (ids.length) A.addSib(pick(ids)); },
@@ -37,7 +32,7 @@ function fuzz(seed, steps){
     () => { if (A.fcs.length) A.delFc(pick(A.fcs), null); },
     () => { if (A.fcs.length) A.mutate(null, () => { pick(A.fcs).groupId = A.fcGroups.length && rnd() < 0.8 ? pick(A.fcGroups).id : null; }); },
     () => A.addFreeRole(),
-    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; A.$ = (id) => id === 'rolePick' ? { value: pick(ids) } : A.stubEl(); A.addNodeRole(); A.$ = A.stubEl; },
+    () => { const ids = [...A.nodes.keys()]; if (!ids.length) return; A.withPick('rolePick', pick(ids), () => A.addNodeRole()); },
     () => { if (A.roleBoxes.length) A.deleteRole(pick(A.roleBoxes)); },
     () => { if (A.roleBoxes.length) A.dropRole(pick(A.FLOWS), pick(A.COLS), pick(A.roleBoxes.concat([{ id: A.VLINE }, { id: A.NONE }])).id); },
     () => { const x = chip(); if (x) (rnd() < 0.6 && A.ruleMode === 'flow') ? A.cycleScope(...x) : A.removeAssign(...x); },
@@ -52,7 +47,7 @@ function fuzz(seed, steps){
     () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vAddSib(pick(ids)); },
     () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vMove(pick(ids), pick([-1, 1])); },
     () => { const ids = [...A.vnodes.keys()]; if (ids.length) A.vDel(pick(ids)); },
-    () => { const ids = [...A.vnodes.keys()], stars = A.starredNodes().filter(n => ![...A.vnodes.values()].some(v => v.orgId === n.id)); if (!ids.length || !stars.length) return; A.vsel = pick(ids); A.$ = (id) => id === 'vImportPick' ? { value: pick(stars).id } : A.stubEl(); A.vImport(); A.$ = A.stubEl; },
+    () => { const ids = [...A.vnodes.keys()], stars = A.starredNodes().filter(n => ![...A.vnodes.values()].some(v => v.orgId === n.id)); if (!ids.length || !stars.length) return; A.vsel = pick(ids); A.withPick('vImportPick', pick(stars).id, () => A.vImport()); },
     () => A.importGrpPaste(A.q('FCG' + Math.floor(rnd() * 5)) + '\t' + A.q(word()) + '\t' + A.q(A.starredNodes().length ? pick(A.starredNodes()).person : 'Nobody')),
     () => A.importPaste(A.q('F' + Math.floor(rnd() * 50)) + '\t' + A.q(word()) + '\t' + A.q(A.fcGroups.length ? pick(A.fcGroups).name : 'Fresh')),
     () => A.docSet('header', () => { A.doc.header = word(); }),
@@ -60,6 +55,16 @@ function fuzz(seed, steps){
     () => A.redo(),
     () => A.undo()
   ];
+}
+// `steps` thao tác ngẫu nhiên qua API công khai. Sau mỗi bước: bất biến rỗng; thao tác thêm bước lịch sử (kể cả khi stack đã đầy: nhận ra qua
+// việc đỉnh stack đổi) thì Undo phải về đúng trạng thái trước, Redo phải về đúng trạng thái sau;
+// mỗi 25 bước: serialize -> applyState -> serialize idempotent;
+// mỗi 250 bước và lúc cuối: lùi hết lịch sử rồi tiến hết, từng bước khớp với bản chụp lúc nó xảy ra, và cờ "chưa lưu" chỉ tắt ở đúng bản đã lưu
+function fuzz(seed, steps){
+  const A = loadApp(); const rnd = rng(seed);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const word = () => pick(['ALPHA', 'BETA', 'GAMMA', 'ĐỘI 1', 'PHÒNG KẾ TOÁN', 'X Y Z', '=cmd', 'constructor', 'Tên "kép"', '']);
+  const ops = fuzzOps(A, rnd, pick, word);
   const shots = new Map();                        // bước lịch sử -> [tài liệu ngay trước, ngay sau] nó
   const state = () => textOf(A.serializeAll()), top = () => A.undoStack[A.undoStack.length - 1], edits = ops.length - 2;   // hai thao tác cuối là Redo, Undo
   let bad = '', i = 0, walked = 0, savedAt = state(); A.dirty = false;

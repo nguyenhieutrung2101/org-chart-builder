@@ -65,7 +65,7 @@ function delNode(id){
     lost.forEach(function(g){ g.cbqlns = null; });
     if (lost.length) what.push(tf('delGroups', { list: someNames(lost.map(function(g){ return g.code || g.name || t('groupUnnamed'); })) }));
     moved = pruneVlineOrphans();                 // node import trên cây ngành dọc trỏ box vừa xóa
-    var el = document.querySelector('#canvas .node[data-id="' + id + '"]');   // bản sao mờ dần tại chỗ cũ (renderCanvas bỏ qua .gone)
+    var el = document.querySelector('#canvas .node[data-id="' + id + '"]');   // bản sao mờ dần tại chỗ cũ (keyed() bỏ qua .gone)
     if (el){ el.classList.add('gone'); setTimeout(function(){ el.remove(); }, 250); }
     sel = null;
     return pruneNodeRoles();                     // box vai trò link tới box vừa xóa (+ ô luật đang dùng nó)
@@ -167,11 +167,7 @@ function applySelDom(){
   document.querySelectorAll('#canvas .node').forEach(function(el){
     el.classList.toggle('sel', el.dataset.id === sel);
   });
-  document.querySelectorAll('#miniSvg rect').forEach(function(r){
-    var s = r.getAttribute('data-id') === sel;
-    r.setAttribute('stroke', s ? '#6B8FE8' : '#1F1B16');
-    r.setAttribute('stroke-width', s ? 8 : 3);
-  });
+  document.querySelectorAll('#miniSvg rect').forEach(function(r){ miniSel(r, r.getAttribute('data-id') === sel); });
   var cur = sel && document.querySelector('#canvas .node[data-id="' + sel + '"]');
   if (cur) replay(cur, 'flash');                  // vòng chọn nháy một nhịp cho mắt tìm thấy box trên sơ đồ lớn
 }

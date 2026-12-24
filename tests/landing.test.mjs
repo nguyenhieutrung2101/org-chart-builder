@@ -82,13 +82,14 @@ const rows = await ev(() => {
   showTab('rules'); addFreeRole();                            // thao tác ở tab khác -> tab Luồng duyệt thành cũ
   const staleBefore = staleTabs.flow;
   showTab('flow');                                            // mở tab cũ -> vẽ lại với hiệu ứng nổi so le
-  const revealed = document.querySelectorAll('#flowResult tr.rise').length;
-  const delay = document.querySelectorAll('#flowResult tr.rise')[3].style.animationDelay;
-  renderFlowResult();                                         // render lại khi đang xem (như lúc gõ) -> không nổi lại
-  const visible = document.querySelectorAll('#flowResult tr.rise').length;
-  renderFlowResult(true);                                     // đổi cách xem -> nổi so le
-  const forced = document.querySelectorAll('#flowResult tr.rise').length;
-  return { staleBefore, revealed, delay, visible, forced, total: document.querySelectorAll('#flowResult tr[data-blk]').length };
+  const rising = () => document.getAnimations().filter(a => a.animationName === 'rise' && a.playState === 'running' && a.effect.target.closest('#flowResult tbody'));
+  const revealed = rising().length, delay = document.querySelectorAll('#flowResult tr.rise')[3].style.animationDelay;
+  rising().forEach(a => a.finish());
+  fcGroups[0].name = 'Đổi tên'; renderFlowResult(); mutate(null, () => { fcGroups[1].name = 'Tên khác'; }); undo();      // vẽ lại khi đang xem (gõ, Undo) -> không nổi lại
+  const visible = rising().length;
+  document.getElementById('bFlowView').click(); document.getElementById('bFlowView').click();                              // đổi cách xem -> nổi so le
+  const forced = rising().length;
+  return { staleBefore, revealed, delay, visible, forced, total: document.querySelectorAll('#flowResult tbody[data-blk] tr').length };
 });
 check('result rows stagger (max 30, 20 ms apart) only when the table is (re)revealed', rows.staleBefore && rows.revealed === 30 && rows.delay === '60ms' && rows.visible === 0 && rows.forced === 30 && rows.total === 40, JSON.stringify(rows));
 

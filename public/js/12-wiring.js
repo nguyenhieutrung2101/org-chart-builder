@@ -65,7 +65,7 @@ function showTab(which){
   $('tabBtnVline').classList.toggle('active', which === 'vline');
   $('tabBtnRules').classList.toggle('active', which === 'rules');
   $('tabBtnFlow').classList.toggle('active',  which === 'flow');
-  if (staleTabs[which]) renderTab(which);        // tab có dữ liệu đổi từ lần vẽ cuối -> vẽ đúng lúc mở
+  if (staleTabs[which]) renderTab(which, true);        // tab có dữ liệu đổi từ lần vẽ cuối -> vẽ đúng lúc mở
 }
 $('tabBtnOrg').onclick   = function(){ showTab('org'); };
 $('tabBtnVline').onclick = function(){ showTab('vline'); };
@@ -175,8 +175,8 @@ $('bAddCig').onclick   = addCig;
 
 $('bAddGrp').onclick = addGroup;
 $('bAddFc').onclick  = addFc;
-$('fcFilter').oninput  = applyFcFilter;
-$('grpFilter').oninput = applyGrpFilter;
+$('fcFilter').oninput  = renderFcs;
+$('grpFilter').oninput = renderGroups;
 
 // Ẩn/hiện cả khu nhập liệu (Nhóm FC / FC) — chỉ còn bảng luồng duyệt
 var inputsHidden = false;
@@ -227,6 +227,7 @@ var tblCollapsed = true;                       // Bảng phân cấp mặc đị
 function applyTblCollapsed(){
   $('tblHost').style.display = tblCollapsed ? 'none' : 'flex';
   $('tableSec').classList.toggle('collapsed', tblCollapsed);
+  if (MOD === 'flow' && curTab === 'org') renderTable(layout());
   refreshStateLabels();
 }
 $('bTgl').onclick = function(){ tblCollapsed = !tblCollapsed; applyTblCollapsed(); };
