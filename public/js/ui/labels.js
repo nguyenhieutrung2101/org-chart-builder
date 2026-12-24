@@ -6,12 +6,15 @@ import { redoStack, undoStack } from '../app/store.js';
 import { colLabel } from '../app/text.js';
 import { $ } from './dom.js';
 
+// Tên câu viết trong index.html: có thật trong từ điển hay không thì `npm run check` soát
+/** @param {Element} el @param {string} attr */
+function key(el, attr){ return /** @type {TextKey} */ (el.getAttribute(attr)); }
 // Gọi lúc khởi động và mỗi lần đổi ngôn ngữ
 export function applyStatic(){
-  document.querySelectorAll('[data-i18n]').forEach(function(el){ el.textContent = t(el.getAttribute('data-i18n')); });
-  document.querySelectorAll('[data-i18n-html]').forEach(function(el){ el.innerHTML = t(el.getAttribute('data-i18n-html')); });
-  document.querySelectorAll('[data-i18n-ph]').forEach(function(el){ el.placeholder = t(el.getAttribute('data-i18n-ph')); });
-  document.querySelectorAll('[data-i18n-title]').forEach(function(el){ el.title = t(el.getAttribute('data-i18n-title')); });
+  document.querySelectorAll('[data-i18n]').forEach(function(el){ el.textContent = t(key(el, 'data-i18n')); });
+  document.querySelectorAll('[data-i18n-html]').forEach(function(el){ el.innerHTML = t(key(el, 'data-i18n-html')); });
+  /** @type {NodeListOf<AnyEl>} */ (document.querySelectorAll('[data-i18n-ph]')).forEach(function(el){ el.placeholder = t(key(el, 'data-i18n-ph')); });
+  document.querySelectorAll('[data-i18n-title]').forEach(function(el){ el.title = t(key(el, 'data-i18n-title')); });
   document.querySelectorAll('[data-col]').forEach(function(el){ el.textContent = colLabel(el.getAttribute('data-col')); });
   document.title = t('docTitle');
   document.documentElement.lang = LANG;

@@ -16,7 +16,9 @@ function setPrintPage(){
   var P = docPageSize();
   $('printPage').textContent = V.mod === 'doc' ? '@page{size:' + P.w + 'mm ' + docView.pageH + 'mm;margin:0}' : '@page{size:A4 landscape;margin:10mm}';
   if (V.mod !== 'flow') return;
-  var W = 277 * PX_PER_MM, H = 188 * PX_PER_MM, vars = document.documentElement.style, vc = $('vcanvas').style, tb = document.querySelector('#tblHost table');
+  var W = 277 * PX_PER_MM, H = 188 * PX_PER_MM, vars = document.documentElement.style, vc = $('vcanvas').style;
+  /** @type {HTMLElement | null} */ var tb = document.querySelector('#tblHost table');
+  /** @param {number} w @param {number} h */
   function fit(w, h){ return Math.min(1, W / w, H / h).toFixed(4); }
   vars.setProperty('--pz',  fit(worldW, worldH));                                          // sơ đồ và cây ngành dọc: vừa một trang
   vars.setProperty('--pvz', fit(parseFloat(vc.width) || 1, parseFloat(vc.height) || 1));
@@ -28,10 +30,12 @@ export function docPrint(){                                     // khổ giấy:
   if (x) msg(x.note);
 }
 export function docPdf(){
-  var F = docFont(), b = $('bPdf'), local = null;
+  var F = docFont(), b = $('bPdf');
+  /** @type {PdfFont[] | null} */ var local = null;               // 4 kiểu của font thật trên máy, nếu lấy được
   b.disabled = true; b.classList.add('busy');                     // ba chấm chạy trên nút trong lúc nạp font / dựng PDF
   msg(t('msgPdfLoading'));
   var fontsP = loadLocalFont(F.local).then(function(lf){ local = lf; return lf || loadPdfFont(F.pdf); });   // hỏi font máy trước khi chờ thư viện (còn user activation)
+  /** @param {PdfFont[]} fonts */
   function draw(fonts){                                          // dựng PDF với bộ font đã cho; font đăng ký dưới bí danh F.pdf mà svg xuất đang dùng
     return registerPdfFaces(F.pdf, fonts).then(function(){
       var r = buildDocSvg(true, F);

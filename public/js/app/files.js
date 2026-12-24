@@ -18,19 +18,20 @@ let saving = false;
 export function saveJSON(){
   if (saving) return;
   var at = JSON.stringify(serializeAll()), txt = JSON.stringify(serializeAll(), null, 1);
+  /** @param {string} text */
   function saved(text){
     if (JSON.stringify(serializeAll()) === at) docSaved();
     msg(text);
   }
   function download(){ port.download(session.file.name, txt, 'application/json'); saved(tf('msgSavedJson', { f: session.file.name })); }
-  var opt = { id:'orgbuilder', suggestedName:session.file.name, types:[{ description:'JSON', accept:{ 'application/json':['.json'] } }] };
+  /** @type {Record<string, any>} */ var opt = { id:'orgbuilder', suggestedName:session.file.name, types:[{ description:'JSON', accept:{ 'application/json':['.json'] } }] };
   if (session.file.handle) opt.startIn = session.file.handle;
   var picked = port.pickSave(opt);
   if (!picked){ download(); return; }
   saving = true;
   return picked.then(function(h){
     return h.createWritable()
-      .then(function(w){ return w.write(txt).then(function(){ return w.close(); }); })
+      .then(/** @param {any} w */ function(w){ return w.write(txt).then(function(){ return w.close(); }); })
       .then(function(){ session.file = { name:h.name, handle:h }; saved(tf('msgSavedTo', { f: h.name })); }, function(){ msg(t('msgSaveFail')); });
   }, function(e){
     if (e && e.name === 'AbortError') msg(t('msgSaveCancel'));
@@ -39,6 +40,7 @@ export function saveJSON(){
 }
 
 /* ---------- mở ---------- */
+/** @param {File} file */
 export function loadJSON(file){
   file.text().then(function(txt){
     var d;
@@ -57,6 +59,7 @@ export function loadJSON(file){
   }).catch(function(){ msg(t('msgReadFail')); });
 }
 // Mở bản nháp vào tab này: vẫn là "chưa lưu", và là một bản nháp MỚI của tab này; bản cũ chỉ bị xoá sau khi bản mới đã ghi xong. false = không mở
+/** @param {Draft} d */
 export function draftRestore(d){
   if (session.dirty && !port.ask(t('cfmOpenDirty'))) return false;
   var prev = docNow();
@@ -70,6 +73,7 @@ export function draftRestore(d){
 }
 
 /* ---------- xuất, chép ---------- */
+/** @param {string} txt @param {string} okMsg */
 function copy(txt, okMsg){ port.copy(txt).then(function(){ msg(okMsg); }, function(){ msg(t('msgCopyBlocked')); }); }
 export function copyTable(){
   var L = layout();

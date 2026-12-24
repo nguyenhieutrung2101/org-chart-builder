@@ -4,9 +4,12 @@
 export const SCHEMA_V  = 12;                     // version schema file JSON: serializeAll ghi, loadJSON cảnh báo nếu file mới hơn
 
 /* ---------- sơ đồ ---------- */
+/** @type {Level[]} */
 export const LEVELS = ['ĐB','CC','T1','T2','T3','T4','T5','T6','T7','T8'];   // ĐB = Đặc biệt (trên Cao cấp)
 export const LMAX = LEVELS.length - 1;
+/** @param {Level} lv */
 export function rnum(lv){ return LEVELS.indexOf(lv); }                       // thứ bậc của cấp: số nhỏ = cấp cao
+/** @type {Branch[]} */
 export const BRANCHES = ['VH', 'SM', 'BO', 'IT', 'AC'];                      // nhánh đánh dấu trên box; một loại gán được NHIỀU box (vd Vận hành bike + Vận hành car)
 export const BW = 176, BH = 96;
 export const GX = 18,  GY = 70;
@@ -14,17 +17,26 @@ export const PAD = 20;
 
 /* ---------- luật duyệt ----------
    Khoá dữ liệu luôn là tiếng Việt, chữ hiển thị theo ngôn ngữ nằm ở app/text.js */
+/** @type {Flow[]} */
 export const FLOWS  = ['Xanh','Vàng','Đỏ','Tím','NNS'];          // thứ tự hàng trong tab Định nghĩa
+/** @type {Flow[]} */
 export const RESULT_ORDER = ['NNS','Tím','Đỏ','Vàng','Xanh'];    // thứ tự hàng trong bảng kết quả
+/** @type {Step[]} */
 export const COLS   = ['TĐ1','TĐ2','TĐ3','TĐ4','TĐ*','PD'];
+/** @type {Record<string, Step>} */
 export const FIXED_CBQLNS = { 'Xanh':'PD', 'Vàng':'TĐ1', 'Đỏ':'TĐ1', 'Tím':'TĐ1', 'NNS':'TĐ1' };   // bước mà CBQLNS của nhóm luôn ký; không nằm trong bảng luật
+/** @type {Scope[]} */
 export const SCOPES   = ['ALL','VH','SM','BO','IT','AC','REST'];   // vòng xoay phạm vi trên chip ma trận
 export const VLINE = 'vline';            // box cố định "Ngành dọc của CBQLNS" trong palette (không nằm trong roleBoxes)
 export const NONE = 'none';              // box cố định "Không có bước này": nói rõ là không cần, khác với để trống vì chưa định nghĩa
 
 /* ---------- trang in ---------- */
 export const PAGE_MM = { A4:[210, 297], A3:[297, 420], A2:[420, 594] };   // [cạnh ngắn, cạnh dài] mm
-export const FONTS = ['app', 'arial', 'times'], LANGS = ['vi', 'en'];        // font và ngôn ngữ nhãn in mà một tài liệu được chọn
+// Font và ngôn ngữ nhãn in mà một tài liệu được chọn
+/** @type {PageSetup['font'][]} */
+export const FONTS = ['app', 'arial', 'times'];
+/** @type {Lang[]} */
+export const LANGS = ['vi', 'en'];
 
 /* ---------- màu quy ước ----------
    Là một phần của sơ đồ chứ không riêng màn hình: file .drawio và trang in cũng dùng. */

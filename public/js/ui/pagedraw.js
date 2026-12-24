@@ -19,11 +19,14 @@ export const BADGE   = { s:4.2, up:4.6 };                          // badge ch�
 function docColors(){ return D.doc.scheme === 'pastel' ? TCOLOR : TCOLOR_CLASSIC; }
 export function docFont(){ return DOC_FONTS[D.doc.font] || DOC_FONTS.app; }
 // Chữ IN TRÊN TRANG (khối mã văn bản, bảng màu cấp, "Ghi chú") theo ngôn ngữ của tài liệu (doc.lang, lưu trong file), không theo người đang mở
+/** @param {TextKey} k */
 function docT(k){ return STR[D.doc.lang][k]; }
+/** @param {string} L */
 function docLevelName(L){ return L === 'ĐB' ? docT('lvlDB') : L === 'CC' ? docT('lvlCC') : L; }
 // Ngắt dòng theo từ (từ đơn dài hơn dòng thì bẻ theo ký tự); giữ xuống dòng của người dùng
+/** @param {string} str @param {number} maxW @param {number} size @param {string} weight @param {string} style @param {string} fam */
 function wrapText(str, maxW, size, weight, style, fam){
-  var out = [];
+  /** @type {string[]} */ var out = [];
   String(str || '').split('\n').forEach(function(line){
     var words = line.split(/\s+/).filter(Boolean), cur = '';
     if (!words.length){ out.push(''); return; }
@@ -43,6 +46,7 @@ function wrapText(str, maxW, size, weight, style, fam){
   return out;
 }
 // Ngắt dòng, nếu quá maxLines thì co cỡ chữ dần (tới minSize); vẫn quá thì giữ minSize và cho thêm dòng — không bao giờ cắt chữ
+/** @param {string} str @param {number} maxW @param {number} size @param {number} minSize @param {number} maxLines @param {string} weight @param {string} style @param {string} fam */
 function fitLines(str, maxW, size, minSize, maxLines, weight, style, fam){
   var s = size;
   for (;;){
@@ -54,8 +58,10 @@ function fitLines(str, maxW, size, minSize, maxLines, weight, style, fam){
 // Nội dung 3 khối của một box trong chiều cao cố định DBOX.h (~5 dòng): tên phòng ≤ 2 dòng rồi co; chức danh (+cấp) 1 dòng rồi co;
 // người phụ trách mỗi dòng nhập = ≥1 dòng vẽ. Tổng quá cao -> co đồng loạt cả 3 khối (giữ tỉ lệ) tới khi vừa, không phình box:
 // từng bậc 5% tới một nửa cỡ chữ, sau đó 8% mỗi bậc cho box nhiều người.
+/** @param {Frozen<OrgNode>} n @param {string} fam @param {number} W */
 function boxContent(n, fam, W){
   var maxW = W - 3, limit = DBOX.h - 3.2, f = 1, c;
+  /** @param {number} f */
   function at(f){
     var dept = n.dept ? fitLines(n.dept, maxW, 3.1 * f, 2.3 * f, 2, 'bold', 'normal', fam) : { lines:[], size:3.1 * f };
     var ttl = n.title || '';
@@ -70,6 +76,7 @@ function boxContent(n, fam, W){
   return c;
 }
 // o: size, weight, style, anchor, fill, cls, under (tên font: có thì gạch chân, vẽ bằng <line> thật vì svg2pdf không hiểu text-decoration)
+/** @param {Element} parent @param {number} x @param {number} y @param {string} str @param {TextStyle} o */
 function svText(parent, x, y, str, o){
   var e = sv('text', { x:x, y:y, 'font-size':o.size, 'font-weight':o.weight || null, 'font-style':o.style || null,
                        'text-anchor':o.anchor || null, fill:o.fill || INK, class:o.cls || null }, parent);
@@ -82,13 +89,15 @@ function svText(parent, x, y, str, o){
 }
 
 /* ---------- từng phần của trang ---------- */
+/** @returns {PageDom} */
 function newPage(){
-  var svg = sv('svg', { xmlns:SVGNS }), pg = { svg:svg, bg:sv('rect', { x:0, y:0, fill:'#fff' }, svg), head:null, chart:sv('g', { class:'dchart' }, svg), wraps:new Map() };
-  ['lines', 'arrows', 'boxes', 'descs'].forEach(function(k){ pg[k] = sv('g', null, pg.chart); });
-  return pg;
+  var svg = sv('svg', { xmlns:SVGNS }), bg = sv('rect', { x:0, y:0, fill:'#fff' }, svg), chart = sv('g', { class:'dchart' }, svg);
+  return { svg:svg, bg:bg, chart:chart, lines:sv('g', null, chart), arrows:sv('g', null, chart), boxes:sv('g', null, chart), descs:sv('g', null, chart), head:null, wraps:new Map() };
 }
-let shown = null;                                          // trang đang hiện trên màn hình (kết quả của newPage)
+/** @type {PageDom | null} */
+let shown = null;                                          // trang đang hiện trên màn hình
 // Đầu trang. Trả về { g, top: đáy tiêu đề, bottom: đáy phần thấp nhất, blocks: các vùng đã dùng (mã văn bản + ghi chú, bảng màu) để sơ đồ né }
+/** @param {{ w: number, h: number }} P @param {string} fam @param {Record<string, string>} COL @param {Logo | null} logo @param {boolean} forExport @returns {PageDom['head']} */
 function drawHead(P, fam, COL, logo, forExport){
   var g = sv('g', { class:'dhead' }), M = DOC_M, y = M, blocks = [];
   var lgW = 22, lgH = 4.4, lx = P.w - M - lgW;        // bảng màu cấp: góc phải
@@ -113,7 +122,7 @@ function drawHead(P, fam, COL, logo, forExport){
     if (M + logoW > lx - 3) rightY = Math.max(rightY, M + logoH + 3);   // logo dài chạm bảng màu: bảng màu bắt đầu dưới logo
   }
   if (D.doc.show.code){
-    var labels = [['dcCode', 'code'], ['dcDate', 'date'], ['dcAuthor', 'author'], ['dcReviewer', 'reviewer'], ['dcApprover', 'approver']];
+    /** @type {[TextKey, keyof PageSetup['code']][]} */ var labels = [['dcCode', 'code'], ['dcDate', 'date'], ['dcAuthor', 'author'], ['dcReviewer', 'reviewer'], ['dcApprover', 'approver']];
     var lw = 0, cy = leftY + 3;
     labels.forEach(function(l){ lw = Math.max(lw, textW(docT(l[0]), 2.7, 'normal', 'italic', fam)); });
     labels.forEach(function(l){
@@ -159,11 +168,13 @@ function drawHead(P, fam, COL, logo, forExport){
   return { g:g, top:y, bottom:Math.max(leftY, rightY), blocks:blocks };
 }
 // Một box với góc trên trái ở (x, y): nền theo cấp; nội dung căn giữa dọc; badge chữ cái góc trên-trái (nằm trong khoảng giữa hai hàng); định biên góc dưới-phải
+/** @param {string} id @param {number} x @param {number} y @param {string} hc @param {string} fam @param {Record<string, string>} COL */
 function drawBox(id, x, y, hc, fam, COL){
   var n = D.nodes.get(id), w = DBOX.w, h = DBOX.h, c = boxContent(n, fam, w), gb = sv('g', { class:'dbox', 'data-id':id });
   sv('rect', { class:'bg', x:x, y:y, width:w, height:h, fill:COL[n.t] || '#fff', stroke:INK, 'stroke-width':0.35 }, gb);
   var cx = x + w / 2, cur = y + (h - c.contentH) / 2, firstTop = cur;
-  [['dept', 'bold', null], ['title', 'bold', null], ['person', null, 'italic']].forEach(function(spec){
+  /** @type {['dept' | 'title' | 'person', string | null, string | null][]} */ var specs = [['dept', 'bold', null], ['title', 'bold', null], ['person', null, 'italic']];
+  specs.forEach(function(spec){
     var b = c[spec[0]];
     if (!b.lines.length) return;
     if (cur > firstTop + 0.01) cur += 0.5;
@@ -184,20 +195,23 @@ function drawBox(id, x, y, hc, fam, COL){
   return gb;
 }
 // Mũi tên là hình tam giác vẽ bằng path (không dùng marker) để svg2pdf in đúng
+/** @param {number[][]} pts */
 function arrowPath(pts){
   var a = pts[pts.length - 1], b = pts[pts.length - 2], dx = a[0] - b[0], dy = a[1] - b[1], len = Math.hypot(dx, dy) || 1;
   var ux = dx / len, uy = dy / len, A = 1.9, hx = -uy * A * 0.55, hy = ux * A * 0.55;
   return 'M' + a[0] + ' ' + a[1] + 'L' + (a[0] - ux * A + hx) + ' ' + (a[1] - uy * A + hy) + 'L' + (a[0] - ux * A - hx) + ' ' + (a[1] - uy * A - hy) + 'Z';
 }
 const DESC = { size:2.5, line:3.3, pad:1.6 };              // khối mô tả chức năng: cỡ chữ, cao dòng, đệm (mm)
+/** @param {string} text @param {string} fam */
 function descLines(text, fam){                           // dòng bắt đầu bằng "#" là tiêu đề
-  var out = [];
+  /** @type {DescLine[]} */ var out = [];
   text.split('\n').forEach(function(raw){
     var head = /^#\s?/.test(raw);
     wrapText(raw.replace(/^#\s?/, ''), DBOX.w - 2 * DESC.pad, DESC.size, head ? 'bold' : 'normal', 'normal', fam).forEach(function(s){ out.push({ s:s, head:head }); });
   });
   return out;
 }
+/** @param {string} id @param {number} x @param {number} y @param {number} height @param {DescLine[]} lines @param {string} fam */
 function drawDesc(id, x, y, height, lines, fam){
   var gd = sv('g', { class:'ddesc', 'data-id':id });
   sv('rect', { x:x, y:y, width:DBOX.w, height:height, fill:'#fff', stroke:INK, 'stroke-width':0.3 }, gd);
@@ -211,9 +225,11 @@ function drawDesc(id, x, y, height, lines, fam){
 // Trả về { svg, view }. view = số đo của lần vẽ này: tỉ lệ co sơ đồ, gốc sơ đồ trong trang, vị trí box, hàng tự nhiên, chiều cao trang thật…
 // forExport = true: trang mới cho PDF, không highlight / đường kẻ hàng, font-family = tên font nhúng (svg2pdf tra theo tên đã addFont).
 // font: bộ font đã nạp cho PDF (mặc định là font đang chọn). forExport = false: vẽ lên trang đang hiện.
+/** @param {boolean} forExport @param {DocFont} [font] @returns {{ svg: SVGElement, view: PageView }} */
 export function buildDocSvg(forExport, font){
   var P = docPageSize(), M = DOC_M, F = font || docFont(), fam = forExport ? F.pdf : F.css, COL = docColors();
   var pg = forExport ? newPage() : shown && shown.svg.isConnected ? shown : (shown = newPage()), svg = pg.svg, none = function(){ return ''; };
+  /** @param {{ el: Element }} k @param {number} x @param {number} y */
   function at(k, x, y){ if (!forExport) put(k.el, 'transform', 'translate(' + x + ' ' + y + ')'); }     // màn hình: vẽ ở gốc rồi dời
   put(svg, 'font-family', fam); put(pg.bg, 'width', P.w);
   var logo = D.doc.logo ? docLogo(D.doc.logo) : null, hm = JSON.stringify([fam, P, D.doc.header, D.doc.code, D.doc.notes, D.doc.show, D.doc.lang, D.doc.scheme]);
@@ -227,14 +243,15 @@ export function buildDocSvg(forExport, font){
   var g = pg.chart, blocks = pg.head.blocks;
   var L = docLayout(forExport ? null : V.rowDrag), pos = L.pos, ids = Array.from(pos.keys()), H = DBOX.h, PITCH = rowPitch();
   if (pg.extra){ pg.extra.remove(); pg.extra = null; }   // dòng nhắc "chưa có box" hoặc đường kẻ hàng của lần vẽ trước
-  var view = { scale:1, tx:0, ty:0, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:P.h, chartW:0 };
+  /** @type {PageView} */ var view = { scale:1, tx:0, ty:0, pos:pos, rowBase:L.rowBase, maxRow:L.maxRow, pageH:P.h, chartW:0 };
   if (!ids.length){
-    ['lines', 'arrows', 'boxes', 'descs'].forEach(function(k){ keyed(pg[k], [], none); });
+    [pg.lines, pg.arrows, pg.boxes, pg.descs].forEach(function(layer){ keyed(layer, [], none, null); });
     put(svg, 'viewBox', '0 0 ' + P.w + ' ' + P.h); put(pg.bg, 'height', P.h); g.removeAttribute('transform');
     pg.extra = svText(svg, P.w / 2, pg.head.bottom + 20, t('docNoTree'), { size:4, anchor:'middle', fill:'#8C857A' });
     return { svg:svg, view:view };
   }
-  var minX = Infinity, maxX = -Infinity, items = [];       // items: hình chữ nhật (mm sơ đồ) của box + badge và của từng đoạn đường kẻ
+  /** @type {Area[]} */ var items = [];                    // hình chữ nhật (mm sơ đồ) của box + badge và của từng đoạn đường kẻ
+  var minX = Infinity, maxX = -Infinity;
   var lines = new Map(), arrows = new Map();               // box cha -> nét vẽ các đường nối tới con của nó
   ids.forEach(function(id){
     var p = pos.get(id), n = D.nodes.get(id), d = '', a = '';
@@ -265,12 +282,14 @@ export function buildDocSvg(forExport, font){
   // Sơ đồ bắt đầu ngay dưới tiêu đề và tận dụng khoảng trống giữa ghi chú / bảng màu. Chỉ khi một box (kể cả badge)
   // hoặc một ĐOẠN ĐƯỜNG KẺ thực sự chạm vào khối đó mới đẩy cả sơ đồ xuống vừa đủ để phần chạm nằm dưới khối
   // (lặp lại vì tỉ lệ co phụ thuộc chỗ còn lại theo chiều cao). Sơ đồ hẹp thì box gốc đứng ngang hàng với ghi chú.
-  var chartTop = pg.head.top + 2, s, tx;
+  var chartTop = pg.head.top + 2, s = 1, tx = 0;
+  /** @param {number} top */
   function geom(top){
     var availH = P.h - M - top;
     s = D.doc.show.fit ? Math.min(1, availW / chartW, D.doc.autoH ? 1 : availH / chartH) : 1;
     tx = M + (availW - chartW * s) / 2 - minX * s;
   }
+  /** @param {number} top */
   function hitBlock(top){
     for (var i = 0; i < items.length; i++){
       var q = items[i], X0 = tx + q.x0 * s, X1 = tx + q.x1 * s, Y0 = top + q.y0 * s, Y1 = top + q.y1 * s;
@@ -309,6 +328,7 @@ export function buildDocSvg(forExport, font){
     .forEach(function(k, id){ put(k.el, 'd', lines.get(id)); });
   keyed(pg.arrows, Array.from(arrows.keys()), none, function(){ return sv('path', { fill:INK }); }).forEach(function(k, id){ put(k.el, 'd', arrows.get(id)); });
 
+  /** @param {string} id */
   function hc(id){ return D.doc.show.hc ? String(hcOf(id)) : ''; }
   keyed(pg.boxes, ids, function(id){                       // dấu của box = mọi thứ drawBox đọc
     var n = D.nodes.get(id); return [fam, COL[n.t], n.t, n.dept, n.title, n.person, n.hideLv, n.annot, hc(id)].join('\u0001');

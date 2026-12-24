@@ -15,14 +15,19 @@ import { winTable } from './wintable.js';
 
 /* ---------- ô của hai bảng nhập ---------- */
 // Hàng của hai bảng nhập: mỗi ô một phần tử
-function cellOf(tr, tag){ return tr.appendChild(document.createElement('td')).appendChild(document.createElement(tag)); }
+/** @param {HTMLElement} tr @param {string} tag @returns {AnyEl} */
+function cellOf(tr, tag){ return tr.appendChild(document.createElement('td')).appendChild(/** @type {AnyEl} */ (document.createElement(tag))); }
+/** @param {HTMLElement} tr @param {string} ph @param {(id: string, field: any, v: string, after: After) => void} edit @param {string} id @param {string} field @param {After} after */
 function inputOf(tr, ph, edit, id, field, after){             // ô gõ gắn với một trường của dòng; edit: editGroup | editFc
   var i = cellOf(tr, 'input'); i.placeholder = ph;
   i.oninput = function(){ edit(id, field, i.value, after); };
   return i;
 }
+/** @param {HTMLElement} tr @param {string} tip @param {() => void} go */
 function delOf(tr, tip, go){ var b = cellOf(tr, 'button'); b.className = 'danger'; b.textContent = '✕'; b.title = tip; b.onclick = go; }
+/** @param {AnyEl} inp @param {string} v */
 function setVal(inp, v){ v = v || ''; if (inp.value !== v) inp.value = v; }          // ghi lại chữ cũ làm con trỏ nhảy về cuối ô
+/** @param {AnyEl} sel @param {string[][]} list @param {string} value */
 function setOptions(sel, list, value){           // list: [[value, chữ], ...]; chỉ dựng lại khi khác danh sách đang có
   var same = sel.options.length === list.length && list.every(function(o, i){ return sel.options[i].value === o[0] && sel.options[i].textContent === o[1]; });
   if (!same){
@@ -34,10 +39,12 @@ function setOptions(sel, list, value){           // list: [[value, chữ], ...];
 // Dropdown nhóm của một dòng FC, dropdown CBQLNS của một dòng nhóm: bình thường chỉ chứa "chưa gán" + mục đang chọn (2.000 FC × 50 nhóm
 // từng sinh 100.000 option, render 2,4 s); bấm vào hoặc Tab tới mới nạp đủ danh sách, rời ô thì gọn lại.
 // Nhờ vậy thêm nhóm hay đổi ★ không phải sửa từng dropdown.
+/** @param {AnyEl} sel @param {string | null} groupId @param {boolean} full */
 function fillGroupSelect(sel, groupId, full){
   setOptions(sel, [['', t('optNoGroup')]].concat(D.fcGroups.filter(function(g){ return full || g.id === groupId; })
     .map(function(g){ return [g.id, groupLabel(g)]; })), groupId || '');
 }
+/** @param {AnyEl} sel @param {Frozen<FcGroup>} g @param {boolean} full */
 function fillBmoSelect(sel, g, full){
   var list = full ? starredNodes() : [], cur = D.nodes.get(g.cbqlns);
   if (cur && list.indexOf(cur) < 0) list.push(cur);
@@ -45,11 +52,13 @@ function fillBmoSelect(sel, g, full){
     return [n.id, (n.star ? '★ ' : t('optStarRemoved')) + dispName(n) + (n.person ? ' — ' + n.person : '')];
   })), g.cbqlns || '');
 }
+/** @param {AnyEl} sel @param {(full: boolean) => void} fill */
 function lazySelect(sel, fill){                 // fill(full)
   sel.onmousedown = sel.onfocus = function(){ fill(true); };
   sel.onblur = function(){ fill(false); };
 }
 // Sửa mã / tên nhóm -> vá NHÃN trong những ô chọn của bảng FC đang chứa nhóm đó
+/** @param {Frozen<FcGroup>} g */
 export function patchGroupOptionLabels(g){
   document.querySelectorAll('#fcTbody select option[value="' + g.id + '"]').forEach(function(o){
     o.textContent = groupLabel(g);
@@ -58,8 +67,9 @@ export function patchGroupOptionLabels(g){
 
 /* ---------- nhóm FC ---------- */
 // Một nhóm = một hàng bảng, cùng ngôn ngữ thiết kế với bảng Fund Center
+/** @param {Frozen<FcGroup>} g */
 function groupRow(g){
-  var tr = document.createElement('tr'); tr.dataset.gid = g.id;
+  var tr = /** @type {Row} */ (document.createElement('tr')); tr.dataset.gid = g.id;
   function patch(){ patchGroupOptionLabels(g); refreshFlowResultSoon(); }
   var code = inputOf(tr, t('phFcg'), editGroup, g.id, 'code', patch), name = inputOf(tr, t('phGrpName'), editGroup, g.id, 'name', patch);
   var bmo = cellOf(tr, 'select');
@@ -84,6 +94,7 @@ export function renderGroups(){                        // theo ô lọc; dòng n
   grpWin.set(D.fcGroups.filter(function(g){ return !qy || normKey(g.code + ' ' + g.name).indexOf(qy) >= 0; }));
   if (!D.fcGroups.length) $('grpTbody').innerHTML = '<tr id="grpEmpty"><td colspan="6" class="dash">' + t('grpEmpty') + '</td></tr>';
 }
+/** @param {Frozen<FcGroup>} g */
 function dropGroup(g){
   delGroup(g.id, function(){
     if (D.fcGroups.length) grpWin.drop(g); else renderGroups();
@@ -91,6 +102,7 @@ function dropGroup(g){
     updateGroupCounts(); renderFlowResult();
   });
 }
+/** @type {Record<string, number>} */
 let fcCount = {};                               // id nhóm -> số FC, cho cả những dòng nhóm chưa dựng
 function updateGroupCounts(){
   fcCount = {};
@@ -101,8 +113,9 @@ function updateGroupCounts(){
 }
 
 /* ---------- Fund Center ---------- */
+/** @param {Frozen<Fc>} f */
 function fcRow(f){
-  var tr = document.createElement('tr'); tr.dataset.fcid = f.id;
+  var tr = /** @type {Row} */ (document.createElement('tr')); tr.dataset.fcid = f.id;
   var code = inputOf(tr, t('phCode'), editFc, f.id, 'code', refreshFlowResultSoon), name = inputOf(tr, t('phName'), editFc, f.id, 'name', refreshFlowResultSoon);
   var grp = cellOf(tr, 'select');
   lazySelect(grp, function(full){ fillGroupSelect(grp, f.groupId, full); });
@@ -115,11 +128,14 @@ export function renderFcs(){                           // theo ô lọc: mã, t�
   var qy = normKey($('fcFilter').value), grp = new Map(D.fcGroups.map(function(g){ return [g.id, g.code + ' ' + g.name]; }));
   fcWin.set(D.fcs.filter(function(f){ return !qy || normKey(f.code + ' ' + f.name + ' ' + (grp.get(f.groupId) || '')).indexOf(qy) >= 0; }));
 }
+/** @param {Frozen<Fc>} f */
 function dropFc(f){ delFc(f.id, function(){ fcWin.drop(f); updateGroupCounts(); renderFlowResult(); }); }
 
 /* ---------- vẽ cả tab, đưa mắt tới một dòng ---------- */
+/** @param {boolean} [opened] */
 export function renderFlow(opened){ renderGroups(); renderFcs(); updateGroupCounts(); renderFlowResult(opened); }
 // Đưa mắt tới một dòng của bảng nhóm / FC (vừa thêm, hoặc được nhắc ở bảng Kiểm tra luật): bỏ lọc nếu đang lọc, cuộn tới, đặt con trỏ vào ô đầu
+/** @param {'grp' | 'fc'} kind @param {string} id */
 function revealRow(kind, id){                     // kind: 'grp' | 'fc'
   var f = $(kind + 'Filter'), fc = kind === 'fc';
   if (f.value){ f.value = ''; (fc ? renderFcs : renderGroups)(); }
@@ -127,6 +143,7 @@ function revealRow(kind, id){                     // kind: 'grp' | 'fc'
   if (tr){ tr.querySelector('input').focus({ preventScroll:true }); tr.scrollIntoView({ block:'nearest' }); }
   return tr;
 }
+/** @param {'grp' | 'fc'} kind @param {string} id */
 export function gotoRow(kind, id){
   if (V.inputsHidden) $('bTglInputs').click();
   markHit(revealRow(kind, id));
@@ -134,6 +151,7 @@ export function gotoRow(kind, id){
 
 /* ---------- dán từ Excel ----------
    Hai hộp dán giống nhau, chỉ khác bảng nhận: sfx '' = Fund Center, 'Grp' = nhóm. */
+/** @param {string} sfx @param {(txt: string, header?: boolean) => string[] | null} run */
 function wirePaste(sfx, run){
   var ta = $('pasteTa' + sfx), box = $('pasteBox' + sfx), hdr = $('pasteHdr' + sfx), notes = $('pasteNotes' + sfx);
   $('bPaste' + sfx).onclick = function(){
@@ -157,7 +175,11 @@ function wirePaste(sfx, run){
   $('bPaste' + sfx + 'Cancel').onclick = function(){ ta.value = ''; box.style.display = 'none'; };
 }
 
-let grpWin, fcWin;                              // hai bảng dài (ui/wintable.js)
+/* Hai bảng dài (ui/wintable.js) */
+/** @type {WinTable<Frozen<FcGroup>>} */
+let grpWin;
+/** @type {WinTable<Frozen<Fc>>} */
+let fcWin;
 export function initFlow(){
   addScreen('flow', { draw:renderFlow, goTo:gotoRow });
   grpWin = winTable('grpTbody', { attr:'gid', cols:6, row:groupRow });

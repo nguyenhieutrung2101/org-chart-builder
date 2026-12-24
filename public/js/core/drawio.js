@@ -4,14 +4,17 @@ import { BH, BW, TCOLOR } from './schema.js';
 
 // Chữ -> XML. Ký tự điều khiển và nửa cặp surrogate lẻ không được phép có trong XML (một ký tự là hỏng cả file .drawio) nên bị bỏ;
 // xuống dòng ghi thành &#10; vì xuống dòng thật trong thuộc tính bị đọc thành dấu cách.
+/** @param {any} s */
 export function xesc(s){
   return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function(m){ return m.length === 2 ? m : ''; })
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\r\n?|\n/g, '&#10;');
 }
 // L = layout() của những box đang hiện
+/** @param {ChartLayout} L */
 export function drawioXml(L){
   var cells = '<mxCell id="0"/><mxCell id="1" parent="0"/>', i = 0;
+  /** @param {string} s */
   function html(s){ return xesc(s).replace(/&#10;/g, '<br>'); }      // nhãn là HTML: nhiều người = nhiều dòng
   L.vis.forEach(function(id){
     var n = D.nodes.get(id), pv = L.pos.get(id);

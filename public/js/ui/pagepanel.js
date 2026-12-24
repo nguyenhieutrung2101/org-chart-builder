@@ -70,11 +70,12 @@ export function renderDPanel(){
 /* ---------- panel Trang ---------- */
 export function renderDPage(){
   var p = $('dPageBody');
+  /** @param {string} id @param {string[][]} opts @param {string} val */
   function sel1(id, opts, val){
     return '<select id="' + id + '">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
   }
-  var codeFields = [['code', 'dcCode'], ['date', 'dcDate'], ['author', 'dcAuthor'], ['reviewer', 'dcReviewer'], ['approver', 'dcApprover']];
-  var shows = [['legend', 'ckLegend'], ['code', 'ckCode'], ['notes', 'ckNotes'], ['hc', 'ckHc'], ['desc', 'ckDesc'], ['fit', 'ckFit']];
+  /** @type {[keyof PageSetup['code'], TextKey][]} */ var codeFields = [['code', 'dcCode'], ['date', 'dcDate'], ['author', 'dcAuthor'], ['reviewer', 'dcReviewer'], ['approver', 'dcApprover']];
+  /** @type {[keyof PageSetup['show'], TextKey][]} */ var shows = [['legend', 'ckLegend'], ['code', 'ckCode'], ['notes', 'ckNotes'], ['hc', 'ckHc'], ['desc', 'ckDesc'], ['fit', 'ckFit']];
   p.innerHTML =
       '<div class="row2"><div><label>' + t('lblPage') + '</label>' + sel1('dpPage', [['A4', 'A4'], ['A3', 'A3'], ['A2', 'A2']], D.doc.page) + '</div>'
     + '<div><label>' + t('lblOrient') + '</label>' + sel1('dpOrient', [['L', t('orientL')], ['P', t('orientP')]], D.doc.orient) + '</div></div>'
@@ -143,6 +144,7 @@ function renderDNotes(){
 function drawBoxAndPage(){ renderDoc(); renderDPanel(); }
 function drawNotes(){ renderDNotes(); renderDoc(); renderDPanel(); }
 export function renderDocAll(){ renderDoc(); renderDPanel(); renderDPage(); }
+/** @param {string | null} id @param {boolean} [focus] */
 export function dSelect(id, focus){
   V.sel = id;
   if (id) animNextBox(id, document.querySelector('#docPage .dbox[data-id="' + id + '"]') ? 'flash' : 'pop');   // box đã có: nháy viền; box mới: pop

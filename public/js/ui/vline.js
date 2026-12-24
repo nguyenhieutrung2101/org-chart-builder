@@ -6,12 +6,14 @@ import { t } from '../platform/lang.js';
 import { D, takeAnim, V } from '../app/state.js';
 import { dispName } from '../app/text.js';
 import { vAdd, vAddRoot, vAddSib, vDel, vEdit, vImport, vMove } from '../app/vline.js';
-import { $, INK, sv, upperOnBlur } from './dom.js';
+import { $, INK, put, sv, upperOnBlur } from './dom.js';
 import { addScreen } from './nav.js';
 
 // Chữ trong một box: bộ phận, chức danh, người
+/** @param {HTMLElement} el @param {Frozen<VNode>} n */
 function vtext(el, n){
   var dp = vdisp(n), any = false;
+  /** @param {string} cls @param {string} txt */
   function add(cls, txt){ var e = document.createElement('div'); e.className = cls; e.textContent = txt; el.appendChild(e); any = true; }
   if (dp.dept) add('bd', dp.dept);
   if (dp.title) add('bt', dp.title);
@@ -22,7 +24,7 @@ function renderVline(){
   var cv = $('vcanvas'), svg = $('vsvg'), pos = vlayout(), W = 300, H = 300;
   pos.forEach(function(p){ W = Math.max(W, p.x + BW + PAD); H = Math.max(H, p.y + BH + PAD); });
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  put(svg, 'width', W); put(svg, 'height', H);
   cv.querySelectorAll('.node').forEach(function(el){ el.remove(); });
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   D.vnodes.forEach(function(n, id){
@@ -50,6 +52,7 @@ function renderVline(){
   fillVImportPick();
 }
 // Chọn/bỏ chọn: vá class tại chỗ (tránh dựng lại canvas làm box dưới con trỏ bị "nảy")
+/** @param {string | null} id */
 function vselect(id){
   V.vsel = id;
   document.querySelectorAll('#vcanvas .node').forEach(function(el){
@@ -88,8 +91,9 @@ function renderVPanel(){
   $('vbDel').onclick   = function(){ vDel(id); };
 }
 // Gõ trong panel -> vá chữ trong đúng box đó, không dựng lại sơ đồ
+/** @param {string} id */
 function patchVNodeText(id){
-  var el = document.querySelector('#vcanvas .node[data-id="' + id + '"]');
+  /** @type {HTMLElement} */ var el = document.querySelector('#vcanvas .node[data-id="' + id + '"]');
   if (!el) return;
   el.querySelectorAll('.bd,.bt,.bp,.be').forEach(function(x){ x.remove(); });
   vtext(el, D.vnodes.get(id));
@@ -120,7 +124,8 @@ export function initVline(){
 
   // Kéo nền để di chuyển, như ở tab Sơ đồ
   var cw = $('vcanvasWrap');
-  var active=false, moved=false, px=0, py=0, sx=0, sy=0, pid=null;
+  /** @type {number | null} */ var pid = null;
+  var active=false, moved=false, px=0, py=0, sx=0, sy=0;
   cw.addEventListener('pointerdown', function(e){
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target.closest('.node')) return;

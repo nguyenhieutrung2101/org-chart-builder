@@ -4,20 +4,26 @@ import { $, replay } from './dom.js';
 import { addScreen, showModule } from './nav.js';
 
 export const APP_VER   = 15;                     // version hiển thị (nhãn header/landing) + cờ localStorage ob_seen: popup giới thiệu tự mở một lần mỗi bản
-const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;   // người dùng tắt chuyển động: bỏ chờ animation
+/** @param {number} ms */
+function wait(ms){ return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms; }      // người dùng tắt chuyển động: không chờ animation
 
-let split, corner, overlay, modal;                 // các phần của trang chủ, lấy ở initLanding
+// Các phần của trang chủ, lấy ở initLanding
+/** @type {HTMLElement} */ let split;
+/** @type {HTMLElement} */ let corner;
+/** @type {HTMLElement} */ let overlay;
+/** @type {HTMLElement} */ let modal;
 
 // Popup giới thiệu tự mở một lần mỗi phiên bản (localStorage ob_seen = APP_VER) và tối đa một lần mỗi phiên; sau đó chỉ mở
 // bằng nút "Có gì mới" / "Về dự án". Khi popup mở: nội dung sau lưng mờ và inert (không nhận focus/Tab), focus nằm trên hộp.
 let introShown = false;
 function landingEnter(){
   split.classList.remove('choosing');
-  Array.prototype.forEach.call(split.querySelectorAll('.chosen'), function(h){ h.classList.remove('chosen'); });
+  split.querySelectorAll('.chosen').forEach(function(h){ h.classList.remove('chosen'); });
   var seen = null; try{ seen = localStorage.getItem('ob_seen'); }catch(_){/**/}
   if (!introShown && seen !== String(APP_VER)){ introShown = true; setTimeout(function(){ if (V.mod === 'landing') openModal('intro'); }, 250); }
   else replay(split, 'entering');                 // hai nửa trượt vào
 }
+/** @param {'intro' | 'log' | 'about'} mode */
 function openModal(mode){                          // 'intro' | 'log' | 'about'
   overlay.classList.toggle('logonly', mode === 'log');
   overlay.classList.toggle('aboutonly', mode === 'about');
@@ -34,12 +40,13 @@ export function closeModal(){
     overlay.classList.remove('open', 'closing');
     document.body.classList.remove('intro'); split.inert = corner.inert = false;
     if (intro) replay(split, 'entering');
-  }, REDUCE ? 0 : 380);
+  }, wait(380));
 }
+/** @param {HTMLElement} h @param {View['mod']} m */
 function chooseModule(h, m){                       // nửa được chọn nở hết màn hình rồi mới chuyển module
   if (split.classList.contains('choosing')) return;
   split.classList.add('choosing'); h.classList.add('chosen');
-  setTimeout(function(){ showModule(m); }, REDUCE ? 0 : 520);
+  setTimeout(function(){ showModule(m); }, wait(520));
 }
 
 export function initLanding(){

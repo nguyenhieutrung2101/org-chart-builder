@@ -1,5 +1,6 @@
 /* [nền] Từ điển của giao diện, tiếng Việt và tiếng Anh, cùng một bộ khoá. Khoá DỮ LIỆU (tên luồng, cột, cấp, phạm vi trong file JSON) không nằm ở
    đây và không bao giờ được dịch: app/text.js đổi chúng ra nhãn lúc hiển thị. */
+/** @satisfies {Record<Lang, Record<string, string>>} */
 export const STR = {
 vi: {
   docTitle:'Org Builder — sơ đồ, bảng phân cấp & luồng duyệt',

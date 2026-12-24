@@ -1,4 +1,4 @@
-# Gate chất lượng cho mọi PR / push: cú pháp từng file js, tầng logic + fuzz (Node), rồi toàn bộ suite Playwright trên Chromium.
+# Gate chất lượng cho mọi PR / push: kiểu dữ liệu và luật giữa các lớp, tầng logic + fuzz (Node), rồi toàn bộ suite Playwright trên Chromium.
 name: test
 on:
   push:

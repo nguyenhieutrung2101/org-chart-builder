@@ -2,10 +2,9 @@
      D        tài liệu đang mở, CHỈ ĐỌC. Muốn sửa thì gọi một thao tác trong app/ (thao tác gọi lệnh của core/ bên trong mutate)
      V        người dùng đang đứng ở đâu: module, tab, box đang chọn, phần đang ẩn. Không lưu vào file, không vào lịch sử Undo
      session  những gì đi kèm tài liệu đang mở mà không nằm trong nó: tên file, đã lưu chưa, bản nháp */
-import { cigById, D as doc } from '../core/doc.js';
+import { cigById, D } from '../core/doc.js';
 
-/** @type {Frozen<Doc>} */
-export const D = doc;
+export { D };
 /** @type {View} */
 export const V = {
   mod:'landing',                     // module đang mở: 'landing' | 'flow' | 'doc'
@@ -30,8 +29,10 @@ export const session = {
 // Tab nào của module Luồng duyệt đang "cũ" (dữ liệu đã đổi từ lần vẽ cuối của nó). Mỗi thay đổi đánh dấu tất cả (docChanged ở app/store.js);
 // màn hình chỉ vẽ tab đang mở, tab cũ được vẽ đúng lúc mở nó (ui/nav.js).
 export const staleTabs = { org:true, vline:true, rules:true, flow:true };
-export function markStale(){ Object.keys(staleTabs).forEach(function(k){ staleTabs[k] = true; }); }
+export function markStale(){ staleTabs.org = staleTabs.vline = staleTabs.rules = staleTabs.flow = true; }
+/** @param {string} id @param {string} cls */
 export function animNextBox(id, cls){ V.anim = { id:id, cls:cls }; }
+/** @param {string} id */
 export function takeAnim(id){ if (V.anim && V.anim.id === id){ var c = V.anim.cls; V.anim = null; return c; } return ''; }
 export function keepView(){                     // người dùng vẫn đứng nguyên chỗ; chỉ bỏ chọn thứ không còn tồn tại
   if (V.sel && !D.nodes.has(V.sel)) V.sel = null;

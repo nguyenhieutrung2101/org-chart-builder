@@ -13,15 +13,17 @@ import { applyZoomView, miniSel, renderMinimap, scrollNodeIntoView, setWorld, wo
 
 /* ---------- sơ đồ ---------- */
 // Một box trên canvas, chưa có vị trí và chưa có class trạng thái: hai thứ đó renderCanvas đặt lên phần tử được giữ lại
+/** @param {string} id */
 function nodeEl(id){
   var n = D.nodes.get(id), d = document.createElement('div');
+  /** @param {string} cls @param {string} txt @param {string} [tip] */
   function add(cls, txt, tip){ var e = document.createElement('div'); e.className = cls; e.textContent = txt; if (tip) e.title = tip; d.appendChild(e); return e; }
   d.className = 'node'; d.dataset.id = id;                                                  // data-id: cho select() vá class tại chỗ
   d.style.background = TCOLOR[n.t] || '#ffffff';
   add('tt', n.t);
   if (n.star) add('st', '★', t('tipStar'));
   // Trùng màu badge với màu nền box theo cấp -> đảo (nền mực, chữ màu nhánh) cho khỏi hoà lẫn
-  if (n.br) add('vh br-' + n.br + (TCOLOR[n.t] === BR_COLOR[n.br] ? ' inv' : ''), t('brBadge' + n.br), tf('brTipNode', { br: segLabel(n.br) }));
+  if (n.br) add('vh br-' + n.br + (TCOLOR[n.t] === BR_COLOR[n.br] ? ' inv' : ''), t(`brBadge${n.br}`), tf('brTipNode', { br: segLabel(n.br) }));
   if (n.dept) add('bd', n.dept);
   if (n.title) add('bt', n.title);
   if (n.person) add('bp', n.person);
@@ -33,16 +35,19 @@ function nodeEl(id){
   d.ondblclick = function(e){ e.stopPropagation(); pickBox(id, true); };
   return d;
 }
+/** @param {string} id */
 function nodeMark(id){                         // mọi thứ nodeEl đọc
   var n = D.nodes.get(id);
   return [n.t, n.star, n.br, n.dept, n.title, n.person, n.collapsed && n.children.length ? subCount(id) : ''].join('\u0001');
 }
 // Box vừa bị xoá mờ dần tại chỗ cũ rồi tự gỡ; keyed() để yên phần tử .gone
+/** @param {HTMLElement} cv */
 function fadeDeleted(cv){
   if (!V.anim || V.anim.cls !== 'gone') return;
   var el = cv.querySelector('.node[data-id="' + V.anim.id + '"]'); V.anim = null;
   if (el){ el.classList.add('gone'); setTimeout(function(){ el.remove(); }, 250); }
 }
+/** @param {ChartLayout} L */
 export function renderCanvas(L){
   var cv = $('canvas'), svg = $('svg');
   var maxX = 0;
@@ -151,7 +156,9 @@ const COLW_ORG = 176;                   // độ rộng một cột (px)
 // -> tên dài tự ngắt dòng trong cột, tổng bề rộng = số cột × COLW_ORG, cuộn ngang trong .scrollTbl
 // Khung bảng chỉ dựng lại khi số cột đổi; còn lại chỉ ghi vào những ô có chữ khác, nên chỗ đang cuộn tới được giữ nguyên.
 // Đang thu gọn thì chưa vẽ gì: applyTblCollapsed() vẽ lúc mở ra.
-let orgTbl = null;                             // { head, body, rows } của bảng đang hiện; rows = chữ của từng ô
+/** @type {{ head: string, body: HTMLElement, rows: string[][] } | null} */
+let orgTbl = null;                             // bảng đang hiện; rows = chữ của từng ô
+/** @param {ChartLayout} L */
 function renderTable(L){
   var host = $('tblHost');
   if (V.tblCollapsed){ host.innerHTML = ''; return; }
@@ -188,6 +195,7 @@ function drawOrg(){
 function redrawBoxes(){ var L = layout(); renderCanvas(L); renderTable(L); staleTabs.org = false; }
 // Chọn box: nếu box đã có trên sơ đồ (hoặc bỏ chọn) thì chỉ VÁ class tại chỗ, vì dựng lại làm box dưới con trỏ mất :hover, nhìn như bị "nảy".
 // Box vừa thêm (chưa có trong DOM) thì vẽ lại cả tab, kèm hiệu ứng.
+/** @param {string | null} id @param {boolean} [focus] */
 function pickBox(id, focus){
   V.sel = id;
   if (!id || document.querySelector('#canvas .node[data-id="' + id + '"]')){ applySelDom(); renderPanel(); }
@@ -199,7 +207,7 @@ function applySelDom(){
     el.classList.toggle('sel', el.dataset.id === V.sel);
   });
   document.querySelectorAll('#miniSvg rect').forEach(function(r){ miniSel(r, r.getAttribute('data-id') === V.sel); });
-  var cur = V.sel && document.querySelector('#canvas .node[data-id="' + V.sel + '"]');
+  /** @type {HTMLElement | null} */ var cur = V.sel && document.querySelector('#canvas .node[data-id="' + V.sel + '"]');
   if (cur) replay(cur, 'flash');                  // vòng chọn nháy một nhịp cho mắt tìm thấy box trên sơ đồ lớn
 }
 
@@ -208,7 +216,8 @@ export function initOrg(){
 
   // Kéo nền để di chuyển; bấm nền để bỏ chọn
   var cw = $('canvasWrap');
-  var active=false, moved=false, px=0, py=0, sx=0, sy=0, pid=null;
+  /** @type {number | null} */ var pid = null;
+  var active=false, moved=false, px=0, py=0, sx=0, sy=0;
   cw.addEventListener('pointerdown', function(e){
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target.closest('.node')) return;

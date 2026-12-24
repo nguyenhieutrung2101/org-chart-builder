@@ -11,25 +11,36 @@ import { LANG, t, tf } from '../platform/lang.js';
 import { D, V } from './state.js';
 
 /* ---------- nhãn của khoá dữ liệu ---------- */
+/** @type {Record<string, string>} */
 const FLOW_EN = {'Xanh':'Green','Vàng':'Yellow','Đỏ':'Red','Tím':'Purple','NNS':'Additional budget'};
+/** @type {Record<string, string>} */
 const COL_EN  = {'TĐ1':'R1','TĐ2':'R2','TĐ3':'R3','TĐ4':'R4','TĐ*':'R*','PD':'Approval'};
+/** @param {string} f */
 export function flowLabel(f){ return LANG === 'en' ? (FLOW_EN[f] || f) : f; }
+/** @param {string} c */
 export function colLabel(c){ return LANG === 'en' ? (COL_EN[c] || c) : c; }
-export function segLabel(s){ return t('seg' + s); }
+/** @param {Scope} s */
+export function segLabel(s){ return t(`seg${s}`); }
 
 /* ---------- box, người, nhóm, CIG ---------- */
+/** @param {{ dept: string, title: string, person: string }} n */
 export function dispName(n){ return n.dept || n.title || n.person || t('emptyBox'); }
+/** @param {Frozen<OrgNode>} n */
 export function cellText(n){
   var p = [n.dept, n.title, n.person].filter(Boolean);
   if (n.star) p.push('★ ' + t('cbqlns'));
   return p.length ? p.join('\n') : t('emptyBox');
 }
+/** @param {Frozen<OrgNode>} n */
 function roleText(n){
   return [n.title || n.dept, n.person].filter(Boolean).join('\n') || t('emptyBox');
 }
+/** @param {Frozen<VNode>} v */
 export function vname(v){ var d = vdisp(v); return d.person || d.title || d.dept || t('emptyBox'); }
 // Danh sách tên trong thông báo: tối đa 3 tên khác nhau, còn lại ghi số
+/** @param {string[]} list */
 export function someNames(list){ var u = Array.from(new Set(list)); return u.slice(0, 3).join(', ') + (u.length > 3 ? ' (+' + (u.length - 3) + ')' : ''); }
+/** @param {Frozen<RoleBox> | FixedBox | null} rb */
 export function roleBoxText(rb){                     // nội dung đầy đủ (nhiều dòng) cho ô kết quả
   if (!rb) return '—';
   if (rb.kind === 'vline') return t('vlineBoxName');
@@ -41,6 +52,7 @@ export function roleBoxText(rb){                     // nội dung đầy đủ 
   return [rb.title, rb.person].filter(Boolean).join('\n') || t('unnamed');
 }
 // {t: chức danh, p: người} — chip/palette chỉ hiện 2 thông tin cần thiết, không kèm khối/phòng
+/** @param {Frozen<RoleBox> | FixedBox | null} rb */
 export function rolePair(rb){
   if (!rb) return { t:'—', p:'' };
   if (rb.kind === 'vline') return { t: t('vlineBoxName'), p:'' };
@@ -52,14 +64,20 @@ export function rolePair(rb){
   }
   return { t: rb.title || t('unnamed'), p: rb.person || '' };
 }
+/** @param {Frozen<RoleBox> | FixedBox | null} rb */
 export function roleBoxName(rb){ return rolePair(rb).t; }
+/** @param {Frozen<FcGroup>} g */
 export function groupLabel(g){ return (g.code ? g.code + ' · ' : '') + (g.name || t('groupUnnamed')); }
+/** @param {string} id */
 export function cigCode(id){ return (cigById(id) || {}).code || t('groupUnnamed'); }
+/** @param {string} id */
 function scenName(id){ return id ? cigCode(id) : t('scenCommon'); }
+/** @param {string} id */
 export function scenLabel(id){ var n = ownCount(id); return scenName(id) + (n ? ' · ' + n : ''); }      // "Chung" / "CI-SM · 2" (2 ô riêng)
 
 /* ---------- kết quả tra luật ---------- */
 // Chữ của một bước. "—" chỉ còn một nghĩa: không có bước này. Chưa có người duyệt thì nói thiếu gì, không để giống "không cần".
+/** @param {ApprovalState} S @param {StepResult} r */
 export function stepText(S, r){
   if (r.st === 'none')    return '—';
   if (r.st === 'noBmo')   return t('noCbqlns');
@@ -75,7 +93,9 @@ export function stepText(S, r){
   return roleText(n) + (r.fixed && !n.star ? t('starRemoved') : '') + (r.self ? t('pdDelegatedNote') : '');
 }
 // Vì sao ra người này, hoặc vì sao chưa có ai — hiện khi rê chuột vào ô của bảng kết quả
+/** @param {ApprovalState} S @param {StepResult} r */
 export function whyText(S, r){
+  /** @param {string} id */
   function box(id){ return dispName(S.nodes.get(id)); }
   if (r.fixed) return t(r.st === 'ok' ? 'whyFixed' : 'whyNoBmo');
   var L = [ r.src ? tf('whyOwn', { cig: cigCode(r.src) }) : t('whyCommon') ];
@@ -96,14 +116,18 @@ export function whyText(S, r){
 export function resModeText(){ return t('resModeLbl') + ' ' + t(D.ruleMode === 'vline' ? 'modeVline' : 'modeFlow'); }
 // Các khối của bảng: { key, g, cig, head }. Luồng duyệt là hàm của NHÓM (mọi FC cùng nhóm chung một luồng) nên mặc định gộp theo nhóm; nhóm bật
 // "Theo CIG" thì mỗi CIG một khối. Nhóm để "1 luồng" tính theo Chung: có CIG đã sửa riêng thì đầu khối nói rõ luật riêng đó không nằm ở đây.
+/** @param {ApprovalState} S */
 export function flowBlocks(S){
-  var blocks = [], own = S.cigs.filter(function(c){ return S.fam[c.id]; }).map(function(c){ return cigCode(c.id); }).join(', ');
+  /** @type {FlowBlock[]} */ var blocks = [];
+  var own = S.cigs.filter(function(c){ return S.fam[c.id]; }).map(function(c){ return cigCode(c.id); }).join(', ');
+  /** @param {string} id @param {Frozen<FcGroup> | null} g @param {string[]} lines */
   function push(id, g, lines){
     scenariosOf(S, g).forEach(function(cig){
       var tail = cig ? t('lineCig') + cigCode(cig) : own && g ? tf('lineCigOwn', { list: own }) : '';
       blocks.push({ key: id + '|' + (cig || ''), g:g, cig:cig, head: lines.concat(tail || []).join('\n') });
     });
   }
+  /** @param {Frozen<FcGroup> | null} g */
   function branchLine(g){ var n = bmoOf(S, g); return t('lineBranch') + (n ? segLabel(branchOf(S, n).br) : t('branchUnknown')); }
   if (V.flowViewByFc){
     var groupById = new Map(S.groups.map(function(g){ return [g.id, g]; }));
@@ -122,14 +146,17 @@ export function flowBlocks(S){
   return blocks;
 }
 // Một mục của bảng Kiểm tra luật (ruleIssues ở core/approval.js) -> câu mô tả
+/** @param {ApprovalState} S @param {RuleIssue} x */
 export function issueText(S, x){
   var n = (x.groups || x.fcs || x.cells || x.dups || []).length;
-  return tf('ck_' + (x.blank ? 'blank' : x.kind), { n:n, at: x.cig ? cigCode(x.cig) : t('scenCommon'), flow: x.flow && flowLabel(x.flow), step: x.col && colLabel(x.col), br: (x.brs || []).map(segLabel).join(', '),
+  return tf(`ck_${x.blank ? 'blank' : x.kind}`, { n:n, at: x.cig ? cigCode(x.cig) : t('scenCommon'), flow: x.flow && flowLabel(x.flow), step: x.col && colLabel(x.col), br: (x.brs || []).map(segLabel).join(', '),
     who: x.by && stepText(S, { st:'ok', by:x.by }).replace(/\n/g, ' · '), steps: (x.cols || []).map(colLabel).join(', '), list: (x.cigs || []).map(codeName).join(', ') });
 }
+/** @param {{ code: string, name: string }} o */
 export function codeName(o){ return o.code || o.name || t('groupUnnamed'); }             // nhóm, FC, CIG: mã, không có thì tên
 
 /* ---------- bảng chữ cho Excel ---------- */
+/** @param {ChartLayout} L */
 export function buildGrid(L){
   var header = L.keys.map(keyLabel);
   var rows = paths(L.vis).map(function(pth){
@@ -178,6 +205,7 @@ export function flowTsv(){
 
 /* ---------- câu báo ---------- */
 // Lỗi của dữ liệu đưa vào (DataError ở core/file.js) -> câu nêu lỗi gì, ở đâu
+/** @param {any} e */
 export function errText(e){
   if (!(e instanceof DataError)) return e.message;
   var a = Object.assign({}, e.args);
@@ -185,7 +213,9 @@ export function errText(e){
   return tf(e.key, a);
 }
 // Dòng dán từ Excel cần người xem lại (notes ở core/flow.js) -> câu
+/** @param {PasteNote} x */
 export function noteText(x){
+  /** @param {string} id */
   function group(id){ var g = D.fcGroups.find(function(y){ return y.id === id; }); return g ? codeName(g) : t('optNoGroup'); }
   if (x.kind === 'impAmbCb' || x.kind === 'impNoCb'){
     var cur = D.nodes.get(x.kept);
@@ -195,13 +225,16 @@ export function noteText(x){
   if (x.kind === 'impTwiceFc') return tf(x.kind, { code:x.code, a:group(x.a), b:group(x.b) });
   return tf(x.kind, x);
 }
+/** @type {Record<View['tab'] | 'doc', TextKey>} */
+const PLACE_NAME = { org:'tabOrg', vline:'tabVline', rules:'tabRules', flow:'tabFlow', doc:'modDocH' };
 // Phần vừa lùi / tiến nằm ở đâu: chỉ nói khi nó KHÔNG nằm trên màn hình đang mở, nếu không người dùng bấm mà không thấy gì đổi
+/** @param {Change[]} ch */
 export function elsewhere(ch){
   var here = V.mod === 'flow' ? V.tab : V.mod, names = new Set(), seen = false;
   ch.forEach(function(c){
     var p = placeOf(c), cell = p.cig !== null;
     if ((p.tab === here || (here === 'doc' && p.tab === 'org')) && !(cell && p.cig !== V.curCig)) seen = true;
-    else names.add(t({ org:'tabOrg', vline:'tabVline', rules:'tabRules', flow:'tabFlow', doc:'modDocH' }[p.tab]) + (cell ? ' (' + scenName(p.cig) + ')' : ''));
+    else names.add(t(PLACE_NAME[p.tab]) + (cell ? ' (' + scenName(p.cig) + ')' : ''));
   });
   return seen ? '' : ' · ' + Array.from(names).slice(0, 2).join(', ');
 }

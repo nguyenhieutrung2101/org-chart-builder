@@ -5,18 +5,27 @@ import { $, keyed } from './dom.js';
 
 export const WIN = { min:200, spare:16 };      // dài hơn thế mới dựng từng phần · số dòng dự phòng mỗi phía
 // o: { attr: 'gid' | 'fcid' (data-… mang id của dòng), cols: số cột, row(x) -> <tr> có _sync() chép dữ liệu của x vào các ô }
+/** @template {{ id: string }} T @param {string} tbId @param {{ attr: string, cols: number, row: (x: T) => Row }} o @returns {WinTable<T>} */
 export function winTable(tbId, o){
-  var tb = $(tbId), sc = tb.closest('.scrollTbl'), list = [], index = new Map(), kept = new Map(), rowH = 0, from = 0, to = 0, gapNo = 0;
+  /** @type {readonly T[]} */ var list = [];
+  /** @type {Map<string, { el: any }>} */ var kept = new Map();      // khoá -> dòng đang có trên trang (Row), hoặc hàng trống
+  var tb = $(tbId), sc = tb.closest('.scrollTbl'), index = new Map(), rowH = 0, from = 0, to = 0, gapNo = 0;
+  /** @param {number} i */
   function top(i){ return kept.get(list[i].id).el.getBoundingClientRect().top; }
   function headH(){ return tb.offsetTop; }                                                    // hàng tiêu đề dính ở trên, chiếm chỗ của vùng nhìn
   function viewH(){ return Math.max(sc.clientHeight, parseFloat(getComputedStyle(sc).maxHeight) || window.innerHeight) - headH(); }
+  /** @param {number} y */
   function span(y){ return [Math.floor(y / rowH), Math.ceil((y + viewH()) / rowH)]; }         // các dòng nhìn thấy khi đang cuộn tới y
+  /** @param {number[]} s */
   function paint(s){                                                                          // s: span; dựng thêm phần dự phòng ở hai phía
     var n = list.length, a = Math.max(0, s[0] - WIN.spare), b = Math.min(n, s[1] + WIN.spare);
     var held = document.activeElement, tr = held && tb.contains(held) ? held.closest('tr') : null, p = tr ? index.get(tr.dataset[o.attr]) : null;
-    var keys = [], gaps = new Map(), at = 0;
+    /** @type {string[]} */ var keys = [];
+    var gaps = new Map(), at = 0;
     // Hàng trống thay cho các dòng at … i-1. Lần nào cũng dựng mới: dùng lại thì nó có thể phải nhảy qua dòng đang giữ con trỏ, mà dòng bị dời là mất con trỏ
+    /** @param {number} i */
     function upTo(i){ if (i > at){ var k = ' ' + (gapNo++); gaps.set(k, i - at); keys.push(k); } at = i; }
+    /** @param {number} i */
     function add(i){ upTo(i); keys.push(list[i].id); at = i + 1; }
     if (p != null && p < a) add(p);
     for (var i = a; i < b; i++) add(i);
@@ -32,6 +41,7 @@ export function winTable(tbId, o){
       var st = x.el.lastElementChild.style; st.height = gaps.get(k) * rowH + 'px'; st.backgroundSize = '100% ' + rowH + 'px';
     });
   }
+  /** @param {boolean} [again] */
   function draw(again){                                                                       // dựng theo chỗ đang cuộn tới
     var n = list.length;
     if (n <= WIN.min){ paint([0, n]); return; }

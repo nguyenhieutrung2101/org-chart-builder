@@ -3,7 +3,7 @@
      app/       thao tác của người dùng, lịch sử, bản nháp, file; giữ tài liệu đang mở
      platform/  những gì trình duyệt cho: bộ nhớ, clipboard, font, PDF, ngôn ngữ
      core/      dữ liệu và phép tính thuần, chạy được không cần trình duyệt
-   Lớp trên gọi lớp dưới, không có chiều ngược lại (tests/check.mjs chặn). Khi app/ cần màn hình thì gọi qua port, được cắm ở đây. */
+   Lớp trên gọi lớp dưới, không có chiều ngược lại (`npm run check` chặn). Khi app/ cần màn hình thì gọi qua port, được cắm ở đây. */
 import { emptyDoc, setDoc } from './core/doc.js';
 import { copyText, download, pickSave } from './platform/browser.js';
 import { LANG } from './platform/lang.js';
@@ -30,7 +30,7 @@ setDoc(emptyDoc(LANG));
 Object.assign(port, {
   draw:renderAll, status:docButtons, select:select, say:toast,
   lang:function(){ applyStatic(); renderDrafts(); },
-  ask:function(s){ return confirm(s); }, download:download, copy:copyText, pickSave:pickSave
+  ask:function(/** @type {string} */ s){ return confirm(s); }, download:download, copy:copyText, pickSave:pickSave
 });
 [initNav, initZoom, initOrg, initVline, initRules, initFlow, initResult, initPage, initPagePanel, initPageDrag, initPrint, initLanding, initDraftCard, initShell]
   .forEach(function(init){ init(); });

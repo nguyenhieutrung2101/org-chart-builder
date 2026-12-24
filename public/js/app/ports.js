@@ -12,4 +12,5 @@ export const port = {
   copy(text){ return Promise.resolve(); },
   pickSave(opt){ return null; }      // hộp chọn nơi lưu -> Promise<handle>, null khi trình duyệt không có
 };
+/** @param {string} s */
 export function msg(s){ port.say(s); }

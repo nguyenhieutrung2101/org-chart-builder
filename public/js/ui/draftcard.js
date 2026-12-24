@@ -16,17 +16,21 @@ export function renderDrafts(){
     row.className = 'draftRow'; nm.textContent = d.name;
     inf.textContent = tf('draftInfo', { n:d.boxes, f:d.fcs, at:draftWhen(new Date(d.at)) });
     txt.appendChild(nm); txt.appendChild(inf); row.appendChild(txt);
-    [['btnDraftBack', 'primary', function(){ openDraft(d); }], ['btnDraftDrop', '', function(){ if (draftDiscard(d)) renderDrafts(); }]].forEach(function(x){
-      var b = document.createElement('button'); b.textContent = t(x[0]); b.className = x[1]; b.onclick = x[2]; row.appendChild(b);
-    });
+    button(t('btnDraftBack'), 'primary', function(){ openDraft(d); });
+    button(t('btnDraftDrop'), '', function(){ if (draftDiscard(d)) renderDrafts(); });
     host.appendChild(row);
+    /** @param {string} label @param {string} cls @param {() => void} go */
+    function button(label, cls, go){ var b = document.createElement('button'); b.textContent = label; b.className = cls; b.onclick = go; row.appendChild(b); }
   });
 }
+/** @param {Date} d */
 function draftWhen(d){                                   // "09:05 ngày 24/12" / "24 Dec, 09:05"
-  var p = function(n){ return String(n).padStart(2, '0'); };
+  /** @param {number} n */
+  function p(n){ return String(n).padStart(2, '0'); }
   return LANG === 'vi' ? p(d.getHours()) + ':' + p(d.getMinutes()) + ' ngày ' + p(d.getDate()) + '/' + p(d.getMonth() + 1)
        : d.toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
 }
+/** @param {Draft} d */
 function openDraft(d){
   if (!draftRestore(d)) return;
   renderDrafts();

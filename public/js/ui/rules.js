@@ -16,6 +16,7 @@ import { addScreen, showTab } from './nav.js';
    Ở Chung: ô nào đã có CIG tách riêng thì ghi tên CIG đó, vì sửa ở đây không đổi được ô ấy. */
 function renderMatrix(){
   var tb = $('ruleTbody'), miss = missingByCell(approvalState(), V.curCig); tb.innerHTML = '';
+  /** @param {HTMLElement} td @param {string} cls @param {string} txt @param {string} [tip] */
   function note(td, cls, txt, tip){
     var d = document.createElement('div'); d.className = cls; d.textContent = txt; if (tip) d.title = tip;
     td.appendChild(d); return d;
@@ -63,7 +64,9 @@ function renderMatrix(){
     tb.appendChild(tr);
   });
 }
+/** @param {Frozen<RoleBox> | FixedBox | null} rb @param {boolean} inherited */
 function chipTip(rb, inherited){ return (inherited ? t('tipInherited') + '\n' : '') + roleBoxText(rb); }
+/** @param {Flow} flow @param {Step} col @param {Scope} scope @param {Frozen<Cell>} cell @param {boolean} inherited */
 function chipEl(flow, col, scope, cell, inherited){        // inherited: đang xem một CIG và ô này đang theo Chung -> vẽ mờ, sửa thì tách riêng
   var rid = cell[scope], rb = roleById(rid), pr = rolePair(rb), self = !!(cell.self || {})[scope];
   var ac = takeAnim(chipKey(flow, col, scope));
@@ -99,6 +102,7 @@ function chipEl(flow, col, scope, cell, inherited){        // inherited: đang x
   return ch;
 }
 // Gõ tên trong palette -> vá nhãn chip đích danh, không đập cả tab (giữ focus input)
+/** @param {Frozen<RoleBox>} rb */
 function patchRoleChips(rb){
   var pr = rolePair(rb);
   document.querySelectorAll('#ruleTbody .chip[data-rid="' + rb.id + '"]').forEach(function(ch){
@@ -113,6 +117,7 @@ function patchRoleChips(rb){
 }
 
 /* ---------- box vai trò ---------- */
+/** @param {string} rid @param {string} name @param {string} tag */
 function cardTop(rid, name, tag){                    // hàng đầu của một thẻ trong palette: tay nắm kéo + tên + nhãn (loại · số ô đang dùng)
   var top = document.createElement('div'), used = usageCount(rid);
   top.className = 'topRow'; top.draggable = true;
@@ -123,6 +128,7 @@ function cardTop(rid, name, tag){                    // hàng đầu của một
   });
   return top;
 }
+/** @param {string} rid @param {string} cls @param {string} name @param {string} hint */
 function fixedCard(rid, cls, name, hint){           // box cố định: không xoá được
   var card = document.createElement('div'); card.className = 'roleCard ' + cls;
   card.appendChild(cardTop(rid, name, t('tagFixed')));
@@ -171,8 +177,7 @@ function fillRolePick(){
   var s = $('rolePick'), cur = s.value; s.innerHTML = '';
   var o0 = document.createElement('option'); o0.value = ''; o0.textContent = t('optPickChart');
   s.appendChild(o0);
-  var list = [];
-  D.nodes.forEach(function(n){ list.push(n); });
+  var list = Array.from(D.nodes.values());
   list.sort(function(a, b){ return dispName(a).localeCompare(dispName(b), 'vi'); });
   list.forEach(function(n){
     var o = document.createElement('option');
@@ -195,7 +200,7 @@ function renderModeToggle(){
 function renderCigToggle(){
   var host = $('cigToggle');
   var ids = [''].concat(D.cigs.map(function(c){ return c.id; }));
-  var cur = [].map.call(host.children, function(b){ return b.dataset.cig; });
+  var cur = Array.from(host.children, function(b){ return b.dataset.cig; });
   if (cur.length !== ids.length || ids.some(function(id, i){ return cur[i] !== id; })){
     host.innerHTML = '';
     ids.forEach(function(id){
@@ -206,12 +211,12 @@ function renderCigToggle(){
       host.appendChild(b);
     });
   } else {
-    [].forEach.call(host.children, function(b){                 // chỉ vá nhãn, giữ nguyên phần tử
+    Array.from(host.children).forEach(function(b){              // chỉ vá nhãn, giữ nguyên phần tử
       var id = b.dataset.cig;
       b.textContent = scenLabel(id);
     });
   }
-  [].forEach.call(host.children, function(b){
+  Array.from(host.children).forEach(function(b){
     b.classList.toggle('active', b.dataset.cig === V.curCig);
   });
   var n = ownCount(V.curCig);
@@ -244,6 +249,7 @@ function renderCigs(){
 /* ---------- vẽ cả tab, nhảy tới một ô ---------- */
 export function renderRules(){ renderModeToggle(); renderCigToggle(); renderCigs(); renderMatrix(); renderRolePalette(); fillRolePick(); }
 // Nhảy tới một ô luật từ bảng Kiểm tra luật: mở đúng bộ luật (Chung / CIG), cuộn tới ô và nháy viền
+/** @param {string} cig @param {Flow} flow @param {Step} col */
 function gotoCell(cig, flow, col){
   setCurCig(cig); staleTabs.rules = true; showTab('rules');
   var td = document.querySelector('#ruleTbody td[data-cell="' + flow + '|' + col + '"]');
@@ -252,6 +258,7 @@ function gotoCell(cig, flow, col){
 
 export function initRules(){
   addScreen('rules', { draw:renderRules, goTo:gotoCell });
+  /** @param {string} css */
   function typeInLast(css){ var last = document.querySelector(css); if (last) last.focus(); }        // vừa thêm dòng nào thì gõ luôn vào dòng đó
   $('modeFlow').onclick  = function(){ setRuleMode('flow'); };
   $('modeVline').onclick = function(){ setRuleMode('vline'); };

@@ -9,9 +9,11 @@ import { $ } from './dom.js';
 import { docView, dzoom, renderDoc } from './page.js';
 import { dSelect, renderDPanel } from './pagepanel.js';
 
+/** @type {RowDrag | null} */
 let rowDragNow = null;                                   // lượt kéo đang giữ chuột
+/** @param {string} id @param {PointerEvent} e */
 function startRowDrag(id, e){
-  var svg = $('docPage').firstChild, r = svg.getBoundingClientRect();
+  var svg = $('docPage').firstElementChild, r = svg.getBoundingClientRect();
   rowDragNow = { id:id, y0:e.clientY, top:r.top, base:docView.rowBase.get(id), shift0:D.nodes.get(id).rowShift || 0, moved:false, dead:false };
   return rowDragNow;
 }
@@ -24,6 +26,7 @@ export function abortRowDrag(){
   V.rowDrag = null; renderDoc();
   return true;
 }
+/** @param {RowDrag} d @param {PointerEvent} e */
 function moveRowDrag(d, e){
   if (d.dead) return;
   if (!d.moved){ if (Math.abs(e.clientY - d.y0) < 6) return; d.moved = true; V.rowDrag = { id:d.id, shift:d.shift0 }; renderDoc(); }
@@ -33,6 +36,7 @@ function moveRowDrag(d, e){
   var shift = target - d.base;
   if (shift !== V.rowDrag.shift){ V.rowDrag.shift = shift; renderDoc(); }
 }
+/** @param {RowDrag} d */
 function endRowDrag(d){
   rowDragNow = null;
   if (!d.moved || d.dead) return;
@@ -40,6 +44,7 @@ function endRowDrag(d){
   if (shift !== d.shift0) setRowShift(d.id, shift, function(){ renderDoc(); renderDPanel(); });
   else renderDoc();                                                  // về chỗ cũ: chỉ xoá đường kẻ hàng
 }
+/** @param {RowDrag} d */
 function cancelRowDrag(d){                                           // pointercancel: bỏ xem trước, document nguyên vẹn
   rowDragNow = null;
   if (!d.moved || d.dead) return;
@@ -47,7 +52,9 @@ function cancelRowDrag(d){                                           // pointerc
 }
 
 export function initPageDrag(){
-  var host = $('docPage'), wrap = $('docWrap'), drag = null, pan = null;
+  var host = $('docPage'), wrap = $('docWrap');
+  /** @type {RowDrag | null} */ var drag = null;
+  /** @type {{ x: number, y: number, sl: number, st: number, moved: boolean } | null} */ var pan = null;
   host.addEventListener('pointerdown', function(e){
     if (e.button !== 0) return;
     var box = e.target.closest('.dbox');

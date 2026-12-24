@@ -5,6 +5,7 @@ import { D, V } from '../app/state.js';
 import { $, INK, keyed, put, sv } from './dom.js';
 
 export let zoom = 1, worldW = 300, worldH = 300;            // worldW/H = kích thước sơ đồ ở lần vẽ gần nhất
+/** @param {number} w @param {number} h */
 export function setWorld(w, h){ worldW = w; worldH = h; }
 const ZMIN = 0.2, ZMAX = 2;
 export const ZSTEP = 1.2;
@@ -19,6 +20,7 @@ export function applyZoomView(){
 }
 function fitScale(){ var cw = $('canvasWrap'); return Math.min(cw.clientWidth / worldW, cw.clientHeight / worldH); }   // tỉ lệ để cả sơ đồ lọt khung nhìn
 // 20%–200%; sơ đồ rộng tới mức 20% vẫn chưa thấy hết thì được thu tiếp, tới đúng mức vừa màn hình
+/** @param {number} z */
 function clampZoom(z){ var f = fitScale(); return Math.min(ZMAX, Math.max(f > 0 ? Math.min(ZMIN, f) : ZMIN, z)); }
 export function fitZoom(){
   var cw = $('canvasWrap');
@@ -31,7 +33,9 @@ export function fitZoom(){
 
 // Zoom MƯỢT: không nhảy thẳng tới mức mới mà nội suy ease-out mỗi frame về target,
 // suốt quá trình giữ nguyên điểm world dưới con trỏ (anchor). Lăn dồn dập chỉ nâng target.
+/** @type {ZoomAnim | null} */
 let zoomAnim = null;
+/** @param {number} nz @param {number} [ax] @param {number} [ay] */
 export function animateZoomTo(nz, ax, ay){
   nz = clampZoom(nz);
   var cw = $('canvasWrap');
@@ -56,6 +60,7 @@ function zoomStep(){
   requestAnimationFrame(zoomStep);
 }
 // Cuộn canvas sao cho box nằm giữa vùng nhìn — layout() thuần nên gọi lại không có side effect
+/** @param {string | null} id */
 export function scrollNodeIntoView(id){
   if (!id || !D.nodes.has(id)) return;
   var L = layout();
@@ -70,6 +75,7 @@ export function scrollNodeIntoView(id){
 let miniScale = 1;
 // Vẽ snapshot: mỗi node visible = 1 rect nhỏ (màu theo cấp T). Luôn vẽ khi có node để lúc
 // zoom vượt viewport có thể hiện ngay; quyết định ẩn/hiện để syncMiniView lo (chạy mỗi zoom/cuộn).
+/** @param {ChartLayout} L */
 export function renderMinimap(L){
   var mm = $('minimap'), svg = $('miniSvg');
   if (!mm || !svg) return;
@@ -87,6 +93,7 @@ export function renderMinimap(L){
   });
   syncMiniView();
 }
+/** @param {Element} r @param {boolean} on */
 export function miniSel(r, on){ put(r, 'stroke', on ? '#6B8FE8' : INK); put(r, 'stroke-width', on ? 8 : 3); }
 // Ô viewport trên minimap = vùng world đang hiển thị; đồng thời tự ẩn khi cả sơ đồ đã lọt viewport.
 function syncMiniView(){
@@ -120,7 +127,9 @@ export function initZoom(){
   $('bZoomFit').onclick   = fitZoom;
 
   // Bấm/kéo trên minimap: canh vùng nhìn vào điểm world tương ứng
-  var dragging = false, pid = null;
+  /** @type {number | null} */ var pid = null;
+  var dragging = false;
+  /** @param {PointerEvent} e */
   function jump(e){
     var rc = mm.getBoundingClientRect();
     var wx = (e.clientX - rc.left) / miniScale;         // toạ độ world từ vị trí bấm trên minimap

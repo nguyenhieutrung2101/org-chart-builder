@@ -13,20 +13,21 @@ import { abortRowDrag } from './pagedrag.js';
 // Vẽ lại dựng ô nhập mới nên con trỏ rơi mất. Nhớ ô đang gõ (theo id; không có id thì theo hàng dữ liệu hoặc khung chứa + thứ tự ô) và vị trí
 // con trỏ, trả về hàm đặt lại đúng như vậy (chữ ngắn đi thì đứng ở cuối chữ).
 function focusMark(){
-  var a = document.activeElement, all = 'input,select,textarea';
+  var a = /** @type {HTMLInputElement} */ (document.activeElement), all = 'input,select,textarea';
   if (!a || !a.matches || !a.matches(all)) return function(){};
   var row = a.id ? a : a.closest('tr[data-fcid],tr[data-gid]') || a.closest('[id]');
   if (!row) return function(){};
   var css = row.id ? '#' + row.id : row.dataset.fcid ? 'tr[data-fcid="' + row.dataset.fcid + '"]' : 'tr[data-gid="' + row.dataset.gid + '"]';
-  var i = a.id ? -1 : [].indexOf.call(row.querySelectorAll(all), a), at = a.selectionStart;
+  var i = a.id ? -1 : Array.from(row.querySelectorAll(all)).indexOf(a), at = a.selectionStart;
   return function(){
-    var r = document.querySelector(css), el = r && (i < 0 ? r : r.querySelectorAll(all)[i]);
+    var r = document.querySelector(css), el = /** @type {HTMLInputElement} */ (r && (i < 0 ? r : r.querySelectorAll(all)[i]));
     if (!el || el === document.activeElement) return;
     el.focus({ preventScroll:true });
     if (at != null) try{ el.setSelectionRange(at, at); }catch(_){/* ô số, ô chọn: không có vị trí con trỏ */}
   };
 }
 // Đang kéo box dở thì phím tắt = bỏ cú kéo, không lùi / tiến thêm bước nào
+/** @param {() => void} go */
 function step(go){
   if (abortRowDrag()) return;
   var refocus = focusMark();
@@ -46,7 +47,7 @@ export function initShell(){
   $('bSave').onclick   = saveJSON;
   $('bOpen').onclick   = function(){ $('fileIn').click(); };
   $('fileIn').onchange = function(e){
-    var f = e.target.files[0]; e.target.value = '';
+    var inp = /** @type {HTMLInputElement} */ (e.target), f = inp.files[0]; inp.value = '';
     if (f && (!session.dirty || port.ask(t('cfmOpenDirty')))) loadJSON(f);
   };
   $('bLang').onclick = $('bLangLanding').onclick = function(){ setLang(LANG === 'vi' ? 'en' : 'vi'); };

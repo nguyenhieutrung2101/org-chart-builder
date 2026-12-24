@@ -4,10 +4,12 @@ import { BRANCHES, COLS, FIXED_CBQLNS, FLOWS, FONTS, LANGS, LEVELS, LMAX, NONE, 
 
 // Dữ liệu đưa vào bị hỏng. key + args = lỗi gì, ở đâu; đổi thành câu cho người dùng là việc của errText (app/text.js)
 export class DataError extends Error {
+  /** @param {TextKey} key @param {Record<string, any>} [args] */
   constructor(key, args){ super(key + (args ? ' ' + JSON.stringify(args) : '')); this.key = key; this.args = args || {}; }
 }
 
 /* ---------- ghi ---------- */
+/** @param {string} id @returns {object} */
 function ser(id){
   var n = D.nodes.get(id);
   return { id:n.id, dept:n.dept, title:n.title, person:n.person, t:n.t,
@@ -24,6 +26,7 @@ function ser(id){
            children: n.children.map(ser) };
 }
 // Cây ngành dọc: lồng nhau như roots; người lấy từ sơ đồ chỉ lưu orgId, chữ lấy trực tiếp từ box đó
+/** @param {string} id @returns {object} */
 function vser(id){
   var n = D.vnodes.get(id);
   return { id:n.id, dept:n.dept, title:n.title, person:n.person,
@@ -37,11 +40,16 @@ export function serializeAll(){
 }
 
 /* ---------- đọc ---------- */
+/** @param {object} o @param {PropertyKey} k */
 function hasOwn(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }   // tra bảng bằng khoá lấy từ file: "constructor" không được tính là có
+/** @param {any} v @returns {any[]} */
+function list(v){ return Array.isArray(v) ? v : []; }
 // Đọc phần trang in: sai kiểu / thiếu -> mặc định (file cũ chưa có phần này mở bình thường). lang: ngôn ngữ nhãn in khi file không ghi
+/** @param {any} src @param {Lang} lang */
 export function cleanDoc(src, lang){
   var d = defaultDoc(lang);
   if (!src || typeof src !== 'object') return d;
+  var codeKeys = /** @type {(keyof PageSetup['code'])[]} */ (Object.keys(d.code)), showKeys = /** @type {(keyof PageSetup['show'])[]} */ (Object.keys(d.show));
   if (hasOwn(PAGE_MM, src.page)) d.page = src.page;
   if (src.orient === 'P' || src.orient === 'L') d.orient = src.orient;
   d.autoH = !!src.autoH;
@@ -50,29 +58,33 @@ export function cleanDoc(src, lang){
   if (LANGS.indexOf(src.lang) >= 0) d.lang = src.lang;
   if (src.scheme === 'classic' || src.scheme === 'pastel') d.scheme = src.scheme;
   d.header = String(src.header || '');
-  Object.keys(d.code).forEach(function(k){ if (src.code && src.code[k] != null) d.code[k] = String(src.code[k]); });
-  if (Array.isArray(src.notes)) src.notes.forEach(function(n){
+  codeKeys.forEach(function(k){ if (src.code && src.code[k] != null) d.code[k] = String(src.code[k]); });
+  if (Array.isArray(src.notes)) src.notes.forEach(/** @param {any} n */ function(n){
     if (n && typeof n === 'object') d.notes.push({ key:String(n.key || '').slice(0, 3), text:String(n.text || '') });
   });
-  Object.keys(d.show).forEach(function(k){ if (src.show && typeof src.show[k] === 'boolean') d.show[k] = src.show[k]; });
+  showKeys.forEach(function(k){ if (src.show && typeof src.show[k] === 'boolean') d.show[k] = src.show[k]; });
   return d;
 }
 // Đọc một tài liệu (nội dung file JSON, bản nháp) -> { doc, dropped, old }. Kiểm tra: cấu trúc, ID hợp lệ và DUY NHẤT theo từng loại
 // (trùng -> ném lỗi, file bị từ chối vì không biết tham chiếu trỏ vào bản nào), cấp con >= cấp cha; ID thiếu / sai định dạng thì cấp mới.
 // Tham chiếu hỏng (CBQLNS, nhóm của FC, box vai trò, ô luật, grid theo CIG, người ngành dọc lấy từ sơ đồ) bị bỏ và liệt kê trong dropped, để nơi
 // gọi báo cho người dùng thay vì im lặng. old = file trước v12, luật đã được nâng cấp.
+/** @param {any} d @param {Lang} lang */
 export function readDoc(d, lang){
   if (!d || typeof d !== 'object' || !Array.isArray(d.roots)) throw new DataError('errBadRoot');
-  var dropped = [], old = !(typeof d.v === 'number' && d.v >= 12);
+  /** @type {string[]} */ var dropped = [];
+  var old = !(typeof d.v === 'number' && d.v >= 12);
+  /** @param {any} o @param {string} prefix @param {Set<string>} seen @returns {string | null} */
   function idIn(o, prefix, seen){                // ID hợp lệ + chưa gặp -> dùng; sai định dạng -> null (cấp mới); trùng -> lỗi
     if (!(typeof o.id === 'string' && new RegExp('^' + prefix + '\\d{1,15}$').test(o.id))) return null;   // ≤ 15 chữ số: bộ đếm kế tiếp vẫn là số nguyên chính xác
     if (seen.has(o.id)) throw new DataError('errDupId', { id:o.id });
     seen.add(o.id); return o.id;
   }
+  /** @param {Set<string>} seen */
   function maxOf(seen){ var m = 0; seen.forEach(function(id){ var v = parseInt(id.slice(1), 10); if (v > m) m = v; }); return m; }
 
   var used = new Set(), maxN = 0;
-  (function scan(list){
+  (/** @param {any[]} list */ function scan(list){
     list.forEach(function(o){
       if (o && typeof o.id === 'string' && /^n\d{1,15}$/.test(o.id)){
         used.add(o.id);
@@ -83,7 +95,11 @@ export function readDoc(d, lang){
   })(d.roots);
   function genId(){ do { maxN++; } while (used.has('n'+maxN)); return 'n'+maxN; }
 
-  var tN = new Map(), tRoots = [], tFocus = null, seenN = new Set();
+  /** @type {Doc['nodes']} */ var tN = new Map();
+  /** @type {string[]} */ var tRoots = [];
+  /** @type {string | null} */ var tFocus = null;
+  var seenN = new Set();
+  /** @param {any} o @param {string | null} parentId @returns {string} */
   function mk(o, parentId){
     if (!o || typeof o !== 'object') throw new DataError('errBadNode');
     var pr = parentId ? rnum(tN.get(parentId).t) : 0;
@@ -106,21 +122,24 @@ export function readDoc(d, lang){
                  rowShift: (typeof o.rowShift === 'number' && isFinite(o.rowShift) && o.rowShift > 0) ? Math.round(o.rowShift) : 0,
                  hideLv: !!o.hideLv, stack: !!(parentId && o.stack) });
     if (o.focus && !tFocus) tFocus = id;
-    (o.children || []).forEach(function(c){ tN.get(id).children.push(mk(c, id)); });
+    (o.children || []).forEach(/** @param {any} c */ function(c){ tN.get(id).children.push(mk(c, id)); });
     return id;
   }
-  d.roots.forEach(function(rt){ tRoots.push(mk(rt, null)); });
+  d.roots.forEach(/** @param {any} rt */ function(rt){ tRoots.push(mk(rt, null)); });
 
-  var tCig = [], seenC = new Set();
-  (Array.isArray(d.cigs) ? d.cigs : []).forEach(function(c){
+  /** @type {Cig[]} */ var tCig = [];
+  var seenC = new Set();
+  list(d.cigs).forEach(function(c){
     if (!c || typeof c !== 'object') return;
     tCig.push({ id: idIn(c, 'c', seenC), code:String(c.code||''), name:String(c.name||'') });
   });
   var maxC = maxOf(seenC);
   tCig.forEach(function(c){ if (!c.id){ c.id = 'c' + (++maxC); } });
 
-  var tG = [], tF = [], seenG = new Set(), seenF = new Set();
-  (Array.isArray(d.fcGroups) ? d.fcGroups : []).forEach(function(g){
+  /** @type {FcGroup[]} */ var tG = [];
+  /** @type {Fc[]} */ var tF = [];
+  var seenG = new Set(), seenF = new Set();
+  list(d.fcGroups).forEach(function(g){
     if (!g || typeof g !== 'object') return;
     var cbOk = g.cbqlns && tN.has(g.cbqlns);
     if (g.cbqlns && !cbOk) dropped.push('group ' + (g.code || g.name || g.id) + ' cbqlns ' + g.cbqlns);
@@ -128,7 +147,7 @@ export function readDoc(d, lang){
   });
   var maxG = maxOf(seenG);
   tG.forEach(function(g){ if (!g.id) g.id = 'g' + (++maxG); });
-  (Array.isArray(d.fcs) ? d.fcs : []).forEach(function(x){
+  list(d.fcs).forEach(function(x){
     if (!x || typeof x !== 'object') return;
     var gOk = tG.some(function(g){ return g.id === x.groupId; });
     if (x.groupId && !gOk) dropped.push('fc ' + (x.code || x.id) + ' group ' + x.groupId);
@@ -137,8 +156,9 @@ export function readDoc(d, lang){
   var maxF = maxOf(seenF);
   tF.forEach(function(f){ if (!f.id) f.id = 'f' + (++maxF); });
   // Box vai trò + ma trận luật; file bản cũ (chưa có roleBoxes) -> dựng bộ mặc định, giữ tên từ finance cũ
-  var tRB = [], seenR = new Set(), oldSelf = new Set();      // oldSelf: box có tick "tự PD" kiểu cũ (áp cho mọi ô có box đó)
-  (Array.isArray(d.roleBoxes) ? d.roleBoxes : []).forEach(function(rb){
+  /** @type {RoleBox[]} */ var tRB = [];
+  var seenR = new Set(), oldSelf = new Set();      // oldSelf: box có tick "tự PD" kiểu cũ (áp cho mọi ô có box đó)
+  list(d.roleBoxes).forEach(function(rb){
     if (!rb || typeof rb !== 'object') return;
     var id = idIn(rb, 'r', seenR);
     if (rb.kind === 'node'){
@@ -152,8 +172,9 @@ export function readDoc(d, lang){
   tRB.forEach(function(r){ if (!r.id) r.id = 'r' + (++maxR); });
   // Luật: ruleGrids theo scenario; bản rất cũ chỉ có ruleGrid -> thành scenario Chung ('')
   var roleKind = new Map(tRB.map(function(r){ return [r.id, r.kind]; })), cigIds = new Set(tCig.map(function(c){ return c.id; }));
+  /** @param {any} src @param {string} label @param {boolean} [keepBlank] @returns {Grid} */
   function cleanGrid(src, label, keepBlank){                 // keepBlank: ô riêng rỗng của CIG là một trạng thái có nghĩa, giữ lại
-    var out = {};
+    /** @type {Grid} */ var out = {};
     if (!src || typeof src !== 'object') return out;
     FLOWS.forEach(function(fl){
       var row = src[fl];
@@ -162,7 +183,7 @@ export function readDoc(d, lang){
         if (FIXED_CBQLNS[fl] === c) return;
         var a = row[c];
         if (!a || typeof a !== 'object') return;
-        var o = { self:{} };
+        /** @type {Cell} */ var o = { self:{} };
         SCOPES.forEach(function(s){
           if (typeof a[s] !== 'string') return;
           if (a[s] === VLINE || a[s] === NONE || roleKind.has(a[s])) o[s] = a[s];
@@ -175,8 +196,9 @@ export function readDoc(d, lang){
     });
     return out;
   }
+  /** @param {any} src @param {any} legacy @param {string} label @returns {GridFamily} */
   function cleanFamily(src, legacy, label){
-    var out = { '': {} };
+    /** @type {GridFamily} */ var out = { '': {} };
     if (src && typeof src === 'object'){
       Object.keys(src).forEach(function(k){
         if (k !== '' && !cigIds.has(k)){ dropped.push('grid ' + label + ' cig ' + k); return; }  // grid mồ côi -> bỏ
@@ -197,15 +219,19 @@ export function readDoc(d, lang){
 
   // Cây ngành dọc: node import phải trỏ tới box còn tồn tại; hỏng thì bỏ cả nhánh đó (và báo). ID: quét trước để cấp mới không đụng ID có sẵn.
   var usedV = new Set(), maxV = 0;
-  (function scanV(list){
+  (/** @param {any[]} list */ function scanV(list){
     list.forEach(function(o){
       if (o && typeof o.id === 'string' && /^v\d{1,15}$/.test(o.id)){ usedV.add(o.id); var v = parseInt(o.id.slice(1), 10); if (v > maxV) maxV = v; }
       if (o && Array.isArray(o.children)) scanV(o.children);
     });
-  })(Array.isArray(d.vroots) ? d.vroots : []);
+  })(list(d.vroots));
   function genV(){ do { maxV++; } while (usedV.has('v'+maxV)); return 'v'+maxV; }
-  var tVN = new Map(), tVRoots = [], seenV = new Set(), usedOrg = new Map();   // orgId -> nhãn cấp trên đã nhận nó
+  /** @type {Doc['vnodes']} */ var tVN = new Map();
+  /** @type {string[]} */ var tVRoots = [];
+  var seenV = new Set(), usedOrg = new Map();   // orgId -> nhãn cấp trên đã nhận nó
+  /** @param {string | null} pid */
   function vlabel(pid){ var p = pid ? tVN.get(pid) : null; return p ? (p.title || p.dept || p.person || p.id) : ''; }     // '' = đứng ở gốc
+  /** @param {any} o @param {string | null} parentId @returns {string | null} */
   function vmk(o, parentId){
     if (!o || typeof o !== 'object') return null;
     var orgId = (typeof o.orgId === 'string' && tN.has(o.orgId)) ? o.orgId : null;
@@ -216,10 +242,10 @@ export function readDoc(d, lang){
     var id = idIn(o, 'v', seenV) || genV();
     tVN.set(id, { id:id, dept:String(o.dept||'').toUpperCase(), title:String(o.title||''),
                   person:String(o.person||''), orgId:orgId, parent:parentId, children:[] });
-    (o.children || []).forEach(function(c){ var cid = vmk(c, id); if (cid) tVN.get(id).children.push(cid); });
+    (o.children || []).forEach(/** @param {any} c */ function(c){ var cid = vmk(c, id); if (cid) tVN.get(id).children.push(cid); });
     return id;
   }
-  (Array.isArray(d.vroots) ? d.vroots : []).forEach(function(rt){ var id = vmk(rt, null); if (id) tVRoots.push(id); });
+  list(d.vroots).forEach(function(rt){ var id = vmk(rt, null); if (id) tVRoots.push(id); });
 
   var x = emptyDoc(lang);
   x.nodes = tN; x.rootIds = tRoots; x.focusId = tFocus; x.next.n = maxN + 1;
@@ -234,10 +260,11 @@ export function readDoc(d, lang){
 }
 // Trước v12 mỗi CIG giữ một bản chép cả bảng Chung. Chỉ giữ lại ô khác Chung. Ô có ở Chung mà CIG không có nghĩa là CIG đó đã bỏ bước ấy:
 // ghi rõ "Không có bước này", nên bảng duyệt tính ra không đổi.
+/** @param {Grid} grid @param {Grid} common */
 function diffGrid(grid, common){
-  var out = {};
+  /** @type {Grid} */ var out = {};
   FLOWS.forEach(function(fl){ COLS.forEach(function(c){
-    var a = gridCell(grid, fl, c), b = gridCell(common, fl, c), o = a ? (sameCell(a, b) ? null : a) : b ? { ALL:NONE } : null;
+    var a = gridCell(grid, fl, c), b = gridCell(common, fl, c), o = a ? (sameCell(a, b) ? null : tidyCell(a)) : b ? { ALL:NONE } : null;
     if (o) (out[fl] = out[fl] || {})[c] = o;
   }); });
   return out;

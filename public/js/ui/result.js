@@ -17,8 +17,11 @@ import { goTo, showTab } from './nav.js';
 // Bộ lọc (#resFilter) chọn DỮ LIỆU trước khi dựng DOM, và chỉ dựng tối đa RES_ROW_CAP dòng (xem theo FC × tách CIG với 2.000 FC
 // có thể tới 30.000 dòng / 216.000 ô); vượt thì có dòng nhắc lọc. Copy bảng luồng (flowTsv) vẫn xuất toàn bộ, không phụ thuộc màn hình.
 export const RES_ROW_CAP = 2500;
-let resView = null;                           // { S, blocks } của lần vẽ cuối — để trả lời "vì sao" khi rê chuột vào một ô
-let resTbl = null;                            // { head, tb } khung bảng đang hiện, dựng lại khi các cột đổi hoặc khi nó không còn trên trang
+/** @type {{ S: ApprovalState, blocks: FlowBlock[] } | null} */
+let resView = null;                           // của lần vẽ cuối — để trả lời "vì sao" khi rê chuột vào một ô
+/** @type {{ head: string, tb: HTMLElement } | null} */
+let resTbl = null;                            // khung bảng đang hiện, dựng lại khi các cột đổi hoặc khi nó không còn trên trang
+/** @param {boolean} [animate] */
 export function renderFlowResult(animate){
   var host = $('flowResult'), S = approvalState(), raw = $('resFilter').value.trim(); resView = null;
   renderCheck(S);
@@ -29,7 +32,8 @@ export function renderFlowResult(animate){
     return;
   }
   var order = RESULT_ORDER, qy = normKey(raw), blocks = flowBlocks(S).filter(function(b){ return !qy || normKey(b.head).indexOf(qy) >= 0; });
-  var shown = blocks.slice(0, Math.max(1, Math.floor(RES_ROW_CAP / order.length))), at = new Map(), tail = [];
+  var shown = blocks.slice(0, Math.max(1, Math.floor(RES_ROW_CAP / order.length))), at = new Map();
+  /** @type {string[][]} */ var tail = [];             // dòng nhắc cuối bảng: [id, chữ]
   resView = { S:S, blocks:shown };
   shown.forEach(function(b, i){
     at.set(b.key, i);
@@ -57,8 +61,10 @@ export function renderFlowResult(animate){
 }
 // Gõ trong các bảng nhập -> tính lại bảng kết quả sau khi ngừng gõ, nếu tab này còn đang mở (tab ẩn đã được đánh dấu cũ, sẽ vẽ lúc mở)
 export const refreshFlowResultSoon = debounce(function(){ if (V.mod === 'flow' && V.tab === 'flow') renderFlowResult(); }, 150);
+/** @param {FlowBlock} b */
 function resBlock(b){                         // mỗi nhóm / FC một tbody: bản in không cắt đôi một khối
   var body = document.createElement('tbody');
+  /** @param {HTMLElement} tr @param {string} txt @param {string} [cls] */
   function add(tr, txt, cls){ var td = tr.appendChild(document.createElement('td')); td.textContent = txt; if (cls) td.className = cls; return td; }
   b.rows.forEach(function(cells, i){
     var tr = body.appendChild(document.createElement('tr')), flow = RESULT_ORDER[i], dot = document.createElement('span');
@@ -69,7 +75,8 @@ function resBlock(b){                         // mỗi nhóm / FC một tbody: b
   });
   return body;
 }
-function resTail(lines, cols){                // dòng nhắc cuối bảng: [id, chữ]
+/** @param {string[][]} lines @param {number} cols */
+function resTail(lines, cols){
   var body = document.createElement('tbody');
   lines.forEach(function(l){
     var td = body.appendChild(document.createElement('tr')).appendChild(document.createElement('td'));
@@ -80,8 +87,9 @@ function resTail(lines, cols){                // dòng nhắc cuối bảng: [id
 }
 // Rê chuột vào một ô: tính lời giải thích đúng lúc cần (bảng có thể tới 15.000 ô, tính sẵn thì phí). Ô được giữ lại qua nhiều lần vẽ, mà cùng
 // một người duyệt có thể ra từ luật khác, nên mỗi lần vẽ xong phải tính lại.
+/** @param {MouseEvent} e */
 function explainCell(e){
-  var td = e.target.closest && e.target.closest('#flowResult td'), tr = td && td.parentNode, b = tr && resView && resView.blocks[tr.parentNode.dataset.blk];
+  var td = /** @type {any} */ (e.target.closest && e.target.closest('#flowResult td')), tr = td && td.parentNode, b = tr && resView && resView.blocks[tr.parentNode.dataset.blk];
   if (!b || td._for === resView) return;
   var i = td.cellIndex - (tr.cells.length - COLS.length);                         // hàng đầu khối có thêm ô tên nhóm
   td._for = resView;
@@ -90,22 +98,25 @@ function explainCell(e){
 
 /* ---------- Kiểm tra luật: những chỗ cần xem lại, mỗi mục nhảy được tới nơi sửa ---------- */
 const CHECK_CHIPS = 12;                       // nhiều chỗ hơn thế thì ghi số còn lại
+/** @param {ApprovalState} S */
 function renderCheck(S){
   var list = checkList(S), bad = list.filter(function(x){ return x.bad; }).length, b = $('bCheck'), host = $('checkBox');
   b.hidden = !S.groups.length && !S.fcs.length;
   b.className = 'chk ' + (bad ? 'bad' : list.length ? 'warn' : 'ok');
   b.textContent = t('btnCheck') + (list.length ? ' · ' + list.length : ' ✓');
   b.title = list.length ? tf('tipCheck', { bad: bad, warn: list.length - bad }) : t('tipCheckOk');
-  b.setAttribute('aria-expanded', V.checkOpen);
+  b.setAttribute('aria-expanded', String(V.checkOpen));
   host.hidden = b.hidden || !V.checkOpen; host.innerHTML = '';
   $('resSec').classList.toggle('checking', !host.hidden);
   if (host.hidden) return;
   if (!list.length) host.textContent = t('tipCheckOk');
   list.forEach(function(x){ host.appendChild(checkRow(issueView(S, x), x.bad)); });
 }
-// Một mục -> { text, chips:[{ label, go }], act:{ label, go } }
+// Một mục của danh sách: chữ, các nút nhảy tới từng chỗ liên quan, và nút của cả mục
+/** @param {ApprovalState} S @param {RuleIssue} x @returns {IssueView} */
 function issueView(S, x){
-  var v = { text:issueText(S, x), chips:[], act:null };
+  /** @type {IssueView} */ var v = { text:issueText(S, x), chips:[], act:null };
+  /** @param {RuleIssue} c */
   function cell(c){ return function(){ goTo('rules', c.cig, c.flow, c.col); }; }
   if (x.flow) v.act = { label: t('ckGoCell'), go: cell(x) };
   if (x.kind === 'noVline') v.act = { label: t('ckGoVline'), go: function(){ showTab('vline'); } };
@@ -117,7 +128,9 @@ function issueView(S, x){
     v.chips.push({ label: (c.cig ? cigCode(c.cig) + ' · ' : '') + flowLabel(c.flow) + ' ' + colLabel(c.col) + ': ' + c.brs.map(segLabel).join(', '), go: cell(c) }); });
   return v;
 }
+/** @param {IssueView} v @param {boolean | undefined} bad */
 function checkRow(v, bad){
+  /** @param {string} tag @param {string} cls @param {string} [txt] @param {() => void} [go] */
   function el(tag, cls, txt, go){ var e = document.createElement(tag); e.className = cls; if (txt != null) e.textContent = txt; if (go) e.onclick = go; return e; }
   var row = el('div', 'ckRow ' + (bad ? 'bad' : 'warn')), body = el('div', 'ckBody'), more = v.chips.length - CHECK_CHIPS;
   body.appendChild(el('span', '', v.text));

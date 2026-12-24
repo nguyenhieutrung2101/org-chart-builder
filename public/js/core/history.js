@@ -6,12 +6,13 @@
      d/<trường>                        thiết lập của trang in
    So bảng trước với bảng sau (docDiff) ra danh sách thay đổi [khoá, trước, sau]; null = không có. Danh sách đó là một bước lịch sử: ghi lại
    giá trị "trước" là lùi, ghi giá trị "sau" là tiến. Thêm một loại dữ liệu mới vào tài liệu thì phải thêm vào docMap và docPatch. */
-import { D } from './doc.js';
+import { D, W } from './doc.js';
 import { dropCell } from './rules.js';
 
-function docLists(){ return { g:D.fcGroups, f:D.fcs, r:D.roleBoxes, c:D.cigs }; }
 export function docMap(){
-  var m = new Map(), S = JSON.stringify, lists = docLists(), fams = { R:D.ruleGrids, V:D.vlineGrids };
+  var m = new Map(), S = JSON.stringify, page = /** @type {any} */ (D.doc);
+  /** @type {Record<string, readonly { id: string }[]>} */ var lists = { g:D.fcGroups, f:D.fcs, r:D.roleBoxes, c:D.cigs };
+  /** @type {Record<string, Frozen<GridFamily>>} */ var fams = { R:D.ruleGrids, V:D.vlineGrids };
   D.nodes.forEach(function(n, id){ m.set('n/' + id, S(n)); });
   D.vnodes.forEach(function(n, id){ m.set('v/' + id, S(n)); });
   Object.keys(lists).forEach(function(p){
@@ -23,31 +24,36 @@ export function docMap(){
     }); }); });
   });
   m.set('roots', S(D.rootIds)); m.set('vroots', S(D.vroots)); m.set('focus', S(D.focusId)); m.set('mode', S(D.ruleMode));
-  Object.keys(D.doc).forEach(function(k){ m.set('d/' + k, S(D.doc[k])); });
+  Object.keys(page).forEach(function(k){ m.set('d/' + k, S(page[k])); });
   return m;
 }
+/** @param {Map<string, string>} a @param {Map<string, string>} b */
 export function docDiff(a, b){
-  var out = [];
+  /** @type {Change[]} */ var out = [];
   b.forEach(function(v, k){ var o = a.has(k) ? a.get(k) : null; if (o !== v) out.push([k, o, v]); });
   a.forEach(function(v, k){ if (!b.has(k)) out.push([k, v, null]); });
   return out;
 }
 // Ghi một danh sách thay đổi vào tài liệu đang mở: dir = 1 lấy cột "sau", -1 lấy cột "trước". Phần không có trong danh sách giữ nguyên đối tượng.
+/** @param {Change[]} ch @param {1 | -1} dir */
 export function docPatch(ch, dir){
-  var lists = docLists(), touched = {};
+  /** @type {Record<string, { id: string }[]>} */ var lists = { g:W.fcGroups, f:W.fcs, r:W.roleBoxes, c:W.cigs };
+  /** @type {Record<string, { by: Map<string, any>, order: string[] | null }>} */ var touched = {};
+  /** @param {Map<string, any>} map @param {string} id @param {any} v */
   function put(map, id, v){ if (v === null) map.delete(id); else map.set(id, v); }
+  /** @param {string} p */
   function edit(p){ return touched[p] || (touched[p] = { by:new Map(lists[p].map(function(x){ return [x.id, x]; })), order:null }); }
   ch.forEach(function(c){
     var k = c[0], raw = dir > 0 ? c[2] : c[1], v = raw === null ? null : JSON.parse(raw), at = k.split('/'), h = at[0], id = at[1];
-    if (h === 'n') put(D.nodes, id, v);
-    else if (h === 'v') put(D.vnodes, id, v);
-    else if (h === 'd') D.doc[id] = v;
-    else if (h === 'roots') D.rootIds = v;
-    else if (h === 'vroots') D.vroots = v;
-    else if (h === 'focus') D.focusId = v;
-    else if (h === 'mode') D.ruleMode = v;
+    if (h === 'n') put(W.nodes, id, v);
+    else if (h === 'v') put(W.vnodes, id, v);
+    else if (h === 'd') /** @type {any} */ (W.doc)[id] = v;
+    else if (h === 'roots') W.rootIds = v;
+    else if (h === 'vroots') W.vroots = v;
+    else if (h === 'focus') W.focusId = v;
+    else if (h === 'mode') W.ruleMode = v;
     else if (h === 'R' || h === 'V'){
-      var fam = h === 'R' ? D.ruleGrids : D.vlineGrids;
+      var fam = h === 'R' ? W.ruleGrids : W.vlineGrids;
       if (v === null) dropCell(fam, id, at[2], at[3]);
       else { var g = fam[id] || (fam[id] = {}); (g[at[2]] || (g[at[2]] = {}))[at[3]] = v; }
     }
@@ -60,11 +66,13 @@ export function docPatch(ch, dir){
   });
 }
 // Đưa tài liệu về đúng một docMap, dựng lại từ đầu nên không phụ thuộc trạng thái hiện tại hỏng tới đâu
+/** @param {Map<string, string>} map */
 export function docReset(map){
-  D.nodes = new Map(); D.vnodes = new Map(); D.fcGroups = []; D.fcs = []; D.roleBoxes = []; D.cigs = []; D.ruleGrids = { '':{} }; D.vlineGrids = { '':{} };
-  docPatch(Array.from(map, function(e){ return [e[0], null, e[1]]; }), 1);
+  W.nodes = new Map(); W.vnodes = new Map(); W.fcGroups = []; W.fcs = []; W.roleBoxes = []; W.cigs = []; W.ruleGrids = { '':{} }; W.vlineGrids = { '':{} };
+  docPatch(Array.from(map, /** @returns {Change} */ function(e){ return [e[0], null, e[1]]; }), 1);
 }
 // a rồi tới b, gộp thành một bước: giữ "trước" của a, lấy "sau" của b; thứ đổi đi rồi đổi lại như cũ thì bỏ
+/** @param {Change[]} a @param {Change[]} b */
 export function mergeChanges(a, b){
   var m = new Map(a.map(function(c){ return [c[0], c]; }));
   b.forEach(function(c){ var x = m.get(c[0]); m.set(c[0], x ? [c[0], x[1], c[2]] : c); });
@@ -73,12 +81,15 @@ export function mergeChanges(a, b){
 
 /* ---------- một thay đổi nằm ở màn hình nào ---------- */
 // { tab: 'org' | 'vline' | 'rules' | 'flow' | 'doc' (trang in), cig: bộ luật của ô luật ('' = Chung), null khi không phải ô luật }
+/** @param {Change} c @returns {{ tab: View['tab'] | 'doc', cig: string | null }} */
 export function placeOf(c){
   var at = c[0].split('/'), h = at[0].charAt(0), cell = h === 'R' || h === 'V';
+  /** @type {View['tab'] | 'doc'} */
   var tab = at[0] === 'roots' || at[0] === 'focus' ? 'org' : at[0] === 'vroots' || h === 'v' ? 'vline' : h === 'n' ? (pageOnly(c) ? 'doc' : 'org')
           : h === 'd' ? 'doc' : h === 'g' || h === 'f' ? 'flow' : 'rules';
   return { tab:tab, cig:cell ? at[1] : null };
 }
+/** @param {Change} c */
 function pageOnly(c){                                // box chỉ đổi phần trình bày: thấy ở module Trình bày, không thấy ở tab Sơ đồ
   var a = JSON.parse(c[1] || 'null'), b = JSON.parse(c[2] || 'null'), page = ['annot', 'desc', 'rowShift', 'hideLv', 'stack', 'hc'];
   return !!(a && b) && Object.keys(b).every(function(k){ return page.indexOf(k) >= 0 || JSON.stringify(a[k]) === JSON.stringify(b[k]); });

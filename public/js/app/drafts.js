@@ -8,6 +8,7 @@ import { t, tf } from '../platform/lang.js';
 import { msg, port } from './ports.js';
 import { D, session, V } from './state.js';
 
+/** @type {{ off: boolean, timer: number | null, list: Draft[] }} */
 export const drafts = {
   off: !canDraft,                                        // không ghi được nháp (trình duyệt chặn, hết chỗ): app vẫn chạy như không có tính năng này
   timer: null,                                           // lượt ghi đang hẹn
@@ -29,6 +30,7 @@ export function draftWrite(){
   var rec = { id:session.draftId, at:Date.now(), name:session.file.name, old:session.oldRules, mod:V.mod, tab:V.tab, boxes:D.nodes.size, fcs:D.fcs.length, txt:JSON.stringify(serializeAll()) };
   return draftStore('readwrite', function(st){ return st.put(rec); }).catch(draftFail);
 }
+/** @param {string} id */
 export function draftDrop(id){
   return draftStore('readwrite', function(st){ return st.delete(id); }).then(function(){ freeDraft(id); }, draftFail);
 }
@@ -36,11 +38,13 @@ export function draftDrop(id){
 export function draftOffer(){
   if (drafts.off) return Promise.resolve();
   return Promise.all([draftStore('readonly', function(st){ return st.getAll(); }), heldDrafts()]).then(function(r){
-    var left = r[0].filter(function(d){ return !r[1].has(draftLock(d.id)); }).sort(function(a, b){ return b.at - a.at; });
+    /** @type {Draft[]} */ var all = r[0];
+    var left = all.filter(function(d){ return !r[1].has(draftLock(d.id)); }).sort(function(a, b){ return b.at - a.at; });
     left.slice(DRAFT_MAX).forEach(function(d){ draftDrop(d.id); });
     drafts.list = left.slice(0, DRAFT_MAX);
   }).catch(function(){ drafts.off = true; });               // trình duyệt chặn bộ nhớ: không có gì để hỏi
 }
+/** @param {Draft} d */
 export function draftDiscard(d){                         // false = người dùng không đồng ý bỏ
   if (!port.ask(tf('cfmDraftDrop', { f:d.name }))) return false;
   draftDrop(d.id); drafts.list = drafts.list.filter(function(x){ return x.id !== d.id; });

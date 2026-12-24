@@ -9,6 +9,7 @@ import { buildDocSvg } from './pagedraw.js';
 import { ZSTEP } from './zoom.js';
 
 // Số đo của lần vẽ gần nhất (xem buildDocSvg)
+/** @type {PageView} */
 export let docView = { scale:1, tx:0, ty:0, pos:new Map(), rowBase:new Map(), maxRow:0, pageH:0, chartW:0 };
 export function renderDoc(){
   var host = $('docPage'), r = buildDocSvg(false);
@@ -27,7 +28,10 @@ export function docIssue(){
   if (docView.cut) return { tag:t('docCut'), note:t('docCutNote') };
   if (printedPt() >= MIN_PRINT_PT) return null;
   var pt = printedPt().toLocaleString(LANG === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits:1 });
-  var fixes = [D.doc.page !== 'A2' && 'fixPaper', docView.wide && D.doc.orient === 'P' && 'fixLand', docView.wide && 'fixStack', !docView.wide && 'fixAuto'].filter(Boolean);
+  /** @type {TextKey[]} */ var fixes = [];
+  if (D.doc.page !== 'A2') fixes.push('fixPaper');
+  if (docView.wide && D.doc.orient === 'P') fixes.push('fixLand');
+  fixes.push(docView.wide ? 'fixStack' : 'fixAuto');
   return { tag:tf('docTiny', { pt:pt }), note:tf('docTinyNote', { pt:pt, fixes:fixes.map(t).join('; ') }) };
 }
 export function renderDocNote(){                                // nút nhắc trên thanh công cụ + dòng giải thích trong mục Trang
@@ -39,10 +43,12 @@ export function docNoteTail(){ var x = docIssue(); return x ? ' · ' + x.note : 
 
 /* ---------- phóng to, thu nhỏ ---------- */
 const DOC_PAD = 22;                                        // padding của #docWrap (px) — dùng cho toán zoom quanh con trỏ
-export let dzoom = 1, dzoomAnim = null;                         // zoom màn hình của trang (view-state, không lưu) + animation
+export let dzoom = 1;                                      // zoom màn hình của trang (view-state, không lưu)
+/** @type {ZoomAnim | null} */
+export let dzoomAnim = null;
 // Áp zoom: chỉ đổi kích thước svg (vector) — không dựng lại trang. Chiều cao theo trang thực tế (có thể dài hơn khổ giấy khi autoH)
 function applyDZoom(){
-  var svg = $('docPage').firstChild, P = docPageSize();
+  var svg = $('docPage').firstElementChild, P = docPageSize();
   if (svg){ svg.style.width = (P.w * PX_PER_MM * dzoom) + 'px'; svg.style.height = (docView.pageH * PX_PER_MM * dzoom) + 'px'; }
   var lbl = $('dzoomLbl'); if (lbl) lbl.textContent = Math.round(dzoom * 100) + '%';
 }
@@ -50,10 +56,12 @@ function dFitScale(){                                    // tỉ lệ để cả
   var w = $('docWrap'), P = docPageSize();
   return Math.min((w.clientWidth - 2 * DOC_PAD - 4) / (P.w * PX_PER_MM), (w.clientHeight - 2 * DOC_PAD - 4) / (docView.pageH * PX_PER_MM));
 }
+/** @param {number} z */
 function clampDZoom(z){                                  // 15%–400%; trang cao tự động dài hơn thế thì được thu tiếp tới mức vừa màn hình
   var f = dFitScale();
   return Math.min(4, Math.max(f > 0 ? Math.min(0.15, f) : 0.15, z));
 }
+/** @param {number} z */
 export function dZoomTo(z){ dzoomAnim = null; dzoom = clampDZoom(z); applyDZoom(); }
 export function dZoomFit(){
   var w = $('docWrap');
@@ -61,6 +69,7 @@ export function dZoomFit(){
   w.scrollLeft = 0; w.scrollTop = 0;
 }
 // Zoom MƯỢT quanh điểm (ax,ay) của viewport #docWrap — cùng cơ chế với tab Sơ đồ (ease-out, lăn dồn dập chỉ nâng target)
+/** @param {number} nz @param {number} [ax] @param {number} [ay] */
 function dAnimateZoomTo(nz, ax, ay){
   nz = clampDZoom(nz);
   var w = $('docWrap');

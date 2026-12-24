@@ -10,12 +10,14 @@
     sw.addEventListener('message', function(e){ if (e.data === 'reload') location.reload(); });
     sw.startMessages();
   }
+  /** @param {string} txt */
   function show(txt){
     if (!document.body){ setTimeout(show, 50, txt); return; }
     if (document.getElementById('bootMsg') || root.dataset.mod) return;
     var d = document.createElement('div'); d.id = 'bootMsg'; d.setAttribute('role', 'alert');
     d.textContent = txt; document.body.appendChild(d);
   }
+  /** @param {string} [err] */
   function tooOld(err){
     return (vi ? 'App không khởi động được trên trình duyệt này. Hãy cập nhật trình duyệt rồi thử lại.' : 'The app could not start in this browser. Update the browser and try again.')
       + (err ? (vi ? ' Lỗi: ' : ' Error: ') + err : '');
@@ -23,8 +25,8 @@
   if (!('noModule' in document.createElement('script'))){ show(tooOld()); return; }     // không biết module là gì thì bỏ qua luôn, chẳng có lỗi nào để nghe
   // Lỗi tải của một thẻ không nổi bọt lên window, nên phải nghe ở pha capture
   window.addEventListener('error', function(e){
-    var el = e.target, lost = el && el.tagName === 'SCRIPT';
-    if (root.dataset.mod || !(lost || el === window)) return;      // đã khởi động xong, hoặc thiếu thứ không bắt buộc (font, ảnh)
+    var el = /** @type {Element} */ (e.target), lost = el && el.tagName === 'SCRIPT';
+    if (root.dataset.mod || !(lost || e.target === window)) return;      // đã khởi động xong, hoặc thiếu thứ không bắt buộc (font, ảnh)
     var txt = location.protocol === 'file:'
       ? (vi ? 'Org Builder chạy qua một địa chỉ web, không mở thẳng từ file trên máy được. Hãy mở link của app, hoặc trong thư mục dự án chạy "npx serve public" rồi mở địa chỉ nó in ra.'
             : 'Org Builder runs from a web address and cannot be opened straight from a file on disk. Open the link of the app, or run "npx serve public" in the project folder and open the address it prints.')
