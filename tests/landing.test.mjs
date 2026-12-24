@@ -36,9 +36,9 @@ check('seen version: popup does not auto-open again; halves slide in instead', !
 
 // ---- chọn module: nửa nở ra rồi chuyển; tab hiện lên với animation; header quay lại ----
 await page.click('#bModFlow');
-check('chosen half expands first', await ev(() => document.getElementById('landingSplit').classList.contains('choosing') && document.getElementById('bModFlow').classList.contains('chosen') && MOD === 'landing'));
+check('chosen half expands first', await ev(() => document.getElementById('landingSplit').classList.contains('choosing') && document.getElementById('bModFlow').classList.contains('chosen') && V.mod === 'landing'));
 await page.waitForSelector('#tabOrg', { state: 'visible' });
-check('then flow module opens with header, hash #flow, tab fades in (no slide, so the page never overflows)', (await ev(() => MOD)) === 'flow' && (await vis('header')) && (await ev(() => location.hash)) === '#flow' && (await ev(() => getComputedStyle(document.getElementById('tabOrg')).animationName)) === 'fadeIn');
+check('then flow module opens with header, hash #flow, tab fades in (no slide, so the page never overflows)', (await ev(() => V.mod)) === 'flow' && (await vis('header')) && (await ev(() => location.hash)) === '#flow' && (await ev(() => getComputedStyle(document.getElementById('tabOrg')).animationName)) === 'fadeIn');
 check('active tab button looks pressed (translate 2px, no shadow)', await ev(() => { const cs = getComputedStyle(document.getElementById('tabBtnOrg')); return cs.transform === 'matrix(1, 0, 0, 1, 2, 2)' && cs.boxShadow === 'none'; }));
 check('switching tab restarts the rise animation on the new tab', await ev(() => { showTab('rules'); return document.getElementById('tabRules').getAnimations().length > 0 && getComputedStyle(document.getElementById('tabRules')).display !== 'none'; }));
 await page.click('#bHome');
@@ -54,8 +54,8 @@ check('toast hides after 3.5 s', !(await ev(() => document.getElementById('msg')
 // ---- box: pop khi thêm, nháy khi chọn, mờ dần khi xoá ----
 await ev(() => addRoot());
 check('new box pops in', await ev(() => document.querySelector('#canvas .node').classList.contains('pop')));
-const flash = await ev(() => { const a = rootIds[0]; addChild(a); const c = nodes.get(a).children[0]; select(a); const el = document.querySelector('#canvas .node[data-id="' + a + '"]'); return { flash: el.classList.contains('flash'), childPop: document.querySelector('#canvas .node[data-id="' + c + '"]').classList.contains('pop'), animNext: animNext }; });
-check('selecting an existing box flashes it; animNext consumed (no re-flash on later re-render)', flash.flash && flash.childPop && flash.animNext === null, JSON.stringify(flash));
+const flash = await ev(() => { const a = rootIds[0]; addChild(a); const c = nodes.get(a).children[0]; select(a); const el = document.querySelector('#canvas .node[data-id="' + a + '"]'); return { flash: el.classList.contains('flash'), childPop: document.querySelector('#canvas .node[data-id="' + c + '"]').classList.contains('pop'), anim: V.anim }; });
+check('selecting an existing box flashes it; animNext consumed (no re-flash on later re-render)', flash.flash && flash.childPop && flash.anim === null, JSON.stringify(flash));
 const gone = await ev(() => { const a = rootIds[0], c = nodes.get(a).children[0]; select(c); delNode(c); return { ghost: document.querySelectorAll('#canvas .node.gone').length, live: document.querySelectorAll('#canvas .node:not(.gone)').length }; });
 await page.waitForTimeout(350);
 check('deleted box leaves a fading ghost that is removed afterwards', gone.ghost === 1 && gone.live === 1 && (await ev(() => document.querySelectorAll('#canvas .node.gone').length)) === 0, JSON.stringify(gone));
@@ -97,7 +97,7 @@ check('result rows stagger (max 30, 20 ms apart) only when the table is (re)reve
 await ev(() => showModule('doc'));
 const dpop = await ev(() => { addRoot(); const id = sel; const pop = document.querySelector('#docPage .dbox[data-id="' + id + '"]').classList.contains('pop'); select(rootIds[0]); const fl = document.querySelector('#docPage .dbox[data-id="' + rootIds[0] + '"]').classList.contains('flash'); renderDoc(); const still = document.querySelector('#docPage .dbox[data-id="' + rootIds[0] + '"]').className.baseVal; return { pop, fl, still }; });
 check('doc module: new box pops, selected box flashes, plain re-render stays still', dpop.pop && dpop.fl && dpop.still === 'dbox sel', JSON.stringify(dpop));
-const drows = await ev(() => { docRowDrag = { id: rootIds[0], shift: 0 }; renderDoc(); const first = document.querySelector('#docPage .drows').classList.contains('in') && document.querySelector('#docPage .dbox.drag') !== null; renderDoc(); const second = document.querySelector('#docPage .drows').classList.contains('in'); docRowDrag = null; renderDoc(); return { first, second, cleared: !document.querySelector('#docPage .drows') }; });
+const drows = await ev(() => { V.rowDrag = { id: rootIds[0], shift: 0 }; renderDoc(); const first = document.querySelector('#docPage .drows').classList.contains('in') && document.querySelector('#docPage .dbox.drag') !== null; renderDoc(); const second = document.querySelector('#docPage .drows').classList.contains('in'); V.rowDrag = null; renderDoc(); return { first, second, cleared: !document.querySelector('#docPage .drows') }; });
 check('row guides fade in on the first frame of a drag only; dragged box is lifted', drows.first && !drows.second && drows.cleared, JSON.stringify(drows));
 const busy = await ev(async () => { const p = docPdf(); const b = document.getElementById('bPdf'); const during = b.disabled && b.classList.contains('busy'); await p; return { during, after: b.disabled || b.classList.contains('busy') }; });
 check('PDF button shows busy dots while generating, then recovers', busy.during && !busy.after, JSON.stringify(busy));

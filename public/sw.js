@@ -9,8 +9,15 @@
      self.addEventListener('activate', () => self.registration.unregister()); */
 const STORE = 'orgbuilder', PATIENCE = 4000, AFTER_CUT = 60000;
 const FILES = ['./', 'css/app.css',
-  'js/01-consts.js', 'js/02-i18n.js', 'js/03-state.js', 'js/03a-history.js', 'js/04-model.js', 'js/04a-redraw.js', 'js/05-org-render.js',
-  'js/06-export.js', 'js/06a-draft.js', 'js/07-vline.js', 'js/08-flow.js', 'js/08a-approval.js', 'js/09-rules.js', 'js/10-zoom.js', 'js/11-doc.js', 'js/12-wiring.js',
+  'js/boot.js', 'js/main.js',
+  'js/core/approval.js', 'js/core/check.js', 'js/core/doc.js', 'js/core/drawio.js', 'js/core/excel.js', 'js/core/file.js', 'js/core/flow.js',
+  'js/core/history.js', 'js/core/org.js', 'js/core/page.js', 'js/core/rules.js', 'js/core/schema.js', 'js/core/vline.js',
+  'js/platform/browser.js', 'js/platform/draftdb.js', 'js/platform/fonts.js', 'js/platform/lang.js', 'js/platform/pdf.js', 'js/platform/strings.js',
+  'js/app/drafts.js', 'js/app/files.js', 'js/app/flow.js', 'js/app/org.js', 'js/app/page.js', 'js/app/ports.js', 'js/app/rules.js',
+  'js/app/state.js', 'js/app/store.js', 'js/app/text.js', 'js/app/vline.js',
+  'js/ui/dom.js', 'js/ui/draftcard.js', 'js/ui/flow.js', 'js/ui/labels.js', 'js/ui/landing.js', 'js/ui/logo.js', 'js/ui/nav.js', 'js/ui/org.js',
+  'js/ui/page.js', 'js/ui/pagedrag.js', 'js/ui/pagedraw.js', 'js/ui/pagepanel.js', 'js/ui/print.js', 'js/ui/result.js', 'js/ui/rules.js',
+  'js/ui/shell.js', 'js/ui/vline.js', 'js/ui/wintable.js', 'js/ui/zoom.js',
   'js/vendor/jspdf.umd.min.js', 'js/vendor/svg2pdf.umd.min.js',
   'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSans-Italic.ttf', 'fonts/LiberationSans-BoldItalic.ttf',
   'fonts/LiberationSerif-Regular.ttf', 'fonts/LiberationSerif-Bold.ttf', 'fonts/LiberationSerif-Italic.ttf', 'fonts/LiberationSerif-BoldItalic.ttf'];
@@ -53,7 +60,9 @@ async function answer(e, f){
     if (r && r.status < 500){ if (page) from.set(id, 'server'); return r; }
   } catch(_){ /* mất mạng */ }
   if (!saved || e.request.signal.aborted) return net;                    // chưa lưu được bộ nào, hoặc người dùng đã bỏ trang này: trình duyệt tự xử lý như thường
-  if (from.get(id) !== 'server' || !/^js\/\d/.test(f)) return use();     // file css, font, thư viện PDF thì lấy bản đã lưu là được
+  if (from.get(id) !== 'server' || !/^js\/(?!vendor\/)/.test(f)) return use();      // file css, font, thư viện PDF thì lấy bản đã lưu là được
   cutAt = Date.now();                                                    // trang từ máy chủ mà thiếu một file js của app: các file kia có thể đã là bản mới, không ghép file cũ vào
-  return new Response('location.reload()', { headers:{ 'content-type':'text/javascript' } });
+  if (f === 'js/boot.js') return new Response('location.reload()', { headers:{ 'content-type':'text/javascript' } });
+  const c = await self.clients.get(id); if (c) c.postMessage('reload');  // module thì không trả lời thay được (thiếu tên nó phải export): để nó hỏng, js/boot.js mở lại trang
+  return Response.error();
 }

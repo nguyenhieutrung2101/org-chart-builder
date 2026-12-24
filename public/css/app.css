@@ -18,6 +18,11 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
+/* Tới khi app khởi động xong (showModule đặt data-mod) thì chưa hiện gì: các phần dựng sẵn trong index.html còn chưa đúng chỗ, đúng ngôn ngữ */
+html:not([data-mod]) body>*:not(#bootMsg){visibility:hidden}
+html[data-mod] #bootMsg{display:none}
+#bootMsg{position:fixed;inset:0;margin:auto;width:min(460px,calc(100vw - 40px));height:fit-content;padding:16px 18px;
+         border:var(--bd);border-radius:var(--r);box-shadow:var(--sh4);background:var(--paper);font-size:14px}
 body{margin:0;font:13px/1.45 system-ui,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--wash);
      display:flex;flex-direction:column}
 

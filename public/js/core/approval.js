@@ -1,15 +1,16 @@
-"use strict";
-/* [8f] Bộ tra luật: ai ký bước nào, VÌ SAO, và luật còn thiếu ở đâu — Org Builder. Phần thuần của Luồng duyệt: chỉ đọc S (approvalState),
-   không đụng DOM, không dựng chữ hiển thị (chữ ở 08-flow.js). Các file js/ dùng chung state global, nạp theo thứ tự trong index.html. */
+/* [lõi] Bộ tra luật: ai ký bước nào, VÌ SAO, và luật còn thiếu ở đâu. Chỉ đọc S (approvalState), không dựng chữ hiển thị (chữ ở app/text.js). */
+import { cellScopes, D, gridCell, gridFamily, ruleCell } from './doc.js';
+import { multiIndex, normKey } from './excel.js';
+import { BRANCHES, COLS, FIXED_CBQLNS, FLOWS, NONE, VLINE } from './schema.js';
 
 // Một lượt tra luật: con trỏ tới dữ liệu hiện tại + bộ nhớ đệm. Tạo mới cho mỗi lần vẽ / copy, không giữ qua thay đổi dữ liệu.
-function approvalState(){
-  return { nodes:nodes, vnodes:vnodes, fam:gridFamily(), cigs:cigs, groups:fcGroups, fcs:fcs,
-           roles:new Map(roleBoxes.map(function(r){ return [r.id, r]; })), branch:new Map(), sup:null, rows:new Map() };
+export function approvalState(){
+  return { nodes:D.nodes, vnodes:D.vnodes, fam:gridFamily(), cigs:D.cigs, groups:D.fcGroups, fcs:D.fcs,
+           roles:new Map(D.roleBoxes.map(function(r){ return [r.id, r]; })), branch:new Map(), sup:null, rows:new Map() };
 }
-function bmoOf(S, g){ return (g && g.cbqlns && S.nodes.get(g.cbqlns)) || null; }
+export function bmoOf(S, g){ return (g && g.cbqlns && S.nodes.get(g.cbqlns)) || null; }
 // Nhánh của một CBQLNS: đi ngược tổ tiên, gặp box mang cờ nhánh trước tiên thì thuộc nhánh đó. { br, via: box mang cờ }; không gặp -> br 'REST'
-function branchOf(S, n){
+export function branchOf(S, n){
   var r = S.branch.get(n.id), a = n;
   if (r) return r;
   while (a && BRANCHES.indexOf(a.br) < 0) a = a.parent ? S.nodes.get(a.parent) : null;
@@ -34,7 +35,7 @@ function superiorOf(S, orgId){                 // cấp trên của box trên c�
            'noVline' CBQLNS chưa có cấp trên trên cây Ngành dọc
      Lý do: fixed (bước cố định) · src (CIG có ô riêng, '' = Chung) · scope (phạm vi đã khớp) · br, via (nhánh, box mang cờ nhánh)
             self (box được CBQLNS ký thay) · vline · blank (ô để trống) · have (các phạm vi đang có trong ô, khi thiếu nhánh) */
-function resolveStep(S, g, flow, col, cig){
+export function resolveStep(S, g, flow, col, cig){
   var bmo = bmoOf(S, g);
   if (FIXED_CBQLNS[flow] === col) return bmo ? { st:'ok', by:{ kind:'node', id:bmo.id }, fixed:true } : { st:'noBmo', fixed:true };
   var own = cig ? gridCell(S.fam[cig], flow, col) : null, cell = own || gridCell(S.fam[''], flow, col), have = cellScopes(cell);
@@ -59,12 +60,12 @@ function resolveStep(S, g, flow, col, cig){
   return r;
 }
 // Các bước (theo COLS) của một luồng; nhớ trong S vì mọi FC cùng nhóm dùng chung một kết quả
-function resolveRow(S, g, flow, cig){
+export function resolveRow(S, g, flow, cig){
   var k = (g ? g.id : '') + '|' + (cig || '') + '|' + flow, row = S.rows.get(k);
   if (!row) S.rows.set(k, row = COLS.map(function(c){ return resolveStep(S, g, flow, c, cig); }));
   return row;
 }
-function scenariosOf(S, g){ return g && g.byCig && S.cigs.length ? S.cigs.map(function(c){ return c.id; }) : ['']; }   // các khối của một nhóm trong bảng kết quả
+export function scenariosOf(S, g){ return g && g.byCig && S.cigs.length ? S.cigs.map(function(c){ return c.id; }) : ['']; }   // các khối của một nhóm trong bảng kết quả
 function eachFlowRow(S, fn){                   // fn(nhóm, cig, luồng, các bước) cho mọi hàng của bảng kết quả (xem theo nhóm)
   S.groups.forEach(function(g){ scenariosOf(S, g).forEach(function(cig){ FLOWS.forEach(function(f){ fn(g, cig, f, resolveRow(S, g, f, cig)); }); }); });
 }
@@ -78,7 +79,7 @@ function signerKey(S, by){
 /* Kiểm tra luật: những chỗ cần xem lại, gộp theo chỗ phải sửa. Mỗi mục { kind, bad, … }; bad = thiếu người duyệt hoặc chưa tính được luồng,
    còn lại là nhắc nhở. Loại: noBmo · noRule (flow, col, cig, brs: các nhánh còn thiếu | blank) · noPd (flow, cig) · noVline · fcNoGroup · unstar
    · same (flow, col, cig, cols, by) · cigHidden (cigs) · dupFc / dupGrp (dups). groups / fcs = các dòng dữ liệu liên quan. */
-function ruleIssues(S){
+export function ruleIssues(S){
   var by = new Map(), out = [];
   function add(key, g, x0){                    // cùng key = cùng một chỗ phải sửa: chỉ thêm nhóm liên quan
     var x = by.get(key);
@@ -120,7 +121,7 @@ function ruleIssues(S){
   return out.map(function(x, i){ return [order.indexOf(x.kind), i, x]; }).sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; }).map(function(a){ return a[2]; });
 }
 // Cho tab Định nghĩa luồng: các nhánh đang có nhóm FC mà ô của bộ luật cig chưa có người duyệt. { 'Đỏ|TĐ2': ['IT', 'AC'] }
-function missingByCell(S, cig){
+export function missingByCell(S, cig){
   var used = new Set(), out = {};
   S.groups.forEach(function(g){ var n = bmoOf(S, g); if (n) used.add(branchOf(S, n).br); });
   FLOWS.forEach(function(f){ COLS.forEach(function(c){
@@ -133,7 +134,7 @@ function missingByCell(S, cig){
 }
 // Trước v12 "Còn lại" chỉ nhận CBQLNS nằm ngoài mọi nhánh; nhánh không có tên trong ô thì ra "—". Giờ "Còn lại" nhận cả những nhánh đó.
 // Liệt kê các ô có thêm người duyệt vì nghĩa mới, để người mở file cũ biết mà xem lại.
-function restGains(S){
+export function restGains(S){
   var by = new Map();
   eachFlowRow(S, function(g, cig, flow, row){
     row.forEach(function(r, i){

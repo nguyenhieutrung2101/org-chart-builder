@@ -21,8 +21,8 @@ check('#4 q() prefixes = + - @ (also after spaces), leaves others', JSON.stringi
 const tsvOut = await ev(() => {
   addRoot(); const a = rootIds[0]; nodes.get(a).dept = '=CMD()'; nodes.get(a).person = 'Anna'; nodes.get(a).star = true;
   fcGroups.length = 0; fcs.length = 0;
-  fcGroups.push({ id: 'g' + (gseq++), code: '=1+1', name: 'G', cbqlns: a, byCig: false });
-  fcs.push({ id: 'f' + (fseq++), code: '-FC', name: 'N', groupId: fcGroups[0].id });
+  fcGroups.push({ id: newId('g'), code: '=1+1', name: 'G', cbqlns: a, byCig: false });
+  fcs.push({ id: newId('f'), code: '-FC', name: 'N', groupId: fcGroups[0].id });
   renderAll(); showTab('flow');
   const flow = flowTsv(); flowViewByFc = true; const flowFc = flowTsv(); flowViewByFc = false; return { hier: tsv(), flow, flowFc };
 });
@@ -32,9 +32,9 @@ check('#4 flow TSV neutralised', tsvOut.flow.indexOf("\"'=1+1") >= 0 && tsvOut.f
 // ---- #3 compact dropdown behaviour ----
 const d = await ev(() => {
   const a = rootIds[0];
-  fcGroups.length = 0; fcs.length = 0; gseq = 1; fseq = 1;
-  for (let i = 0; i < 30; i++) fcGroups.push({ id: 'g' + (gseq++), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: a, byCig: false });
-  for (let i = 0; i < 200; i++) fcs.push({ id: 'f' + (fseq++), code: 'FC' + i, name: 'Fund ' + i, groupId: i % 7 === 0 ? null : fcGroups[i % 30].id });
+  fcGroups.length = 0; fcs.length = 0; next.g = 1; next.f = 1;
+  for (let i = 0; i < 30; i++) fcGroups.push({ id: newId('g'), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: a, byCig: false });
+  for (let i = 0; i < 200; i++) fcs.push({ id: newId('f'), code: 'FC' + i, name: 'Fund ' + i, groupId: i % 7 === 0 ? null : fcGroups[i % 30].id });
   renderFlow();
   const out = {};
   out.optionsCompact = document.querySelectorAll('#fcTbody option').length;   // 200 rows: 171 with group (2 options) + 29 without (1)
@@ -55,7 +55,7 @@ const d = await ev(() => {
   fcGroups[4].name = 'Đổi tên'; patchGroupOptionLabels(fcGroups[4]);
   out.renamed = sel.options[1].textContent;
   // delete the group f2 belongs to -> its select falls back to "no group"
-  delGroup(fcGroups[4]);
+  document.querySelector('#grpTbody tr[data-gid="g5"] button.danger').click();
   out.afterDel = { gid: fcs[1].groupId, opts: sel.options.length, val: sel.value, groups: fcGroups.length };
   // filters
   document.getElementById('fcFilter').value = 'nhóm 3'; renderFcs();

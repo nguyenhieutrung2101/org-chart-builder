@@ -19,36 +19,29 @@ const sb = await ev(() => ({ dirty, warn: window.onbeforeunload(), lastSnap: JSO
 check('REGRESSION (review #1): typing the same field after Save is dirty again, unload warns, undo boundary = saved state', sb.dirty === true && sb.warn === true && sb.lastSnap === 'Giám đốc' && sb.title === 'Giám đốc Vùng', JSON.stringify(sb));
 
 // ---- vẽ theo tab đang mở: 2.000 FC × 50 nhóm, thao tác ở tab Sơ đồ không dựng lại bảng FC / luồng duyệt đang ẩn ----
-const perf = await ev(() => {
-  for (let i = 0; i < 50; i++) fcGroups.push({ id: 'g' + (gseq++), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: null, byCig: false });
-  for (let i = 0; i < 2000; i++) fcs.push({ id: 'f' + (fseq++), code: 'FC' + i, name: 'Fund ' + i, groupId: fcGroups[i % 50].id });
-  window.__cnt = { fcs: 0, res: 0, canvas: 0 };
-  const oFcs = renderFcs, oRes = renderFlowResult, oCv = renderCanvas;
-  renderFcs = function(){ __cnt.fcs++; return oFcs.apply(null, arguments); };
-  renderFlowResult = function(){ __cnt.res++; return oRes.apply(null, arguments); };
-  renderCanvas = function(){ __cnt.canvas++; return oCv.apply(null, arguments); };
-  renderAll();                                                   // đang ở tab Sơ đồ -> chỉ sơ đồ được vẽ
-  const afterRenderAll = { ...__cnt };
-  const t0 = performance.now();
-  addChild(rootIds[0]); toggleStar(rootIds[0]); setT(rootIds[0], 'T1');
-  const ms = performance.now() - t0;
-  const afterOrgOps = { ...__cnt };
-  showTab('flow');
-  const afterShow = { ...__cnt };
-  showTab('org'); showTab('flow');                               // không đổi dữ liệu -> mở lại không vẽ lại
-  const afterReshow = { ...__cnt };
-  const tb = document.getElementById('fcTbody'), row = tb.querySelector('tr').getBoundingClientRect().height;
-  return { afterRenderAll, afterOrgOps, ms: Math.round(ms), afterShow, afterReshow, rows: Math.round(tb.getBoundingClientRect().height / row), stale: { ...staleTabs } };
+// Đếm bằng bộ đếm lượt gọi có sẵn trong trình duyệt, không chèn gì vào app. took() = số lần mỗi hàm vẽ đã chạy kể từ lần hỏi trước
+const cdp = await page.context().newCDPSession(page), COUNTED = { renderFcs: 'fcs', renderFlowResult: 'res', renderCanvas: 'canvas' };
+await cdp.send('Profiler.enable'); await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+const took = async () => { const n = { fcs: 0, res: 0, canvas: 0 }; (await cdp.send('Profiler.takePreciseCoverage')).result.forEach(s => { if (/\/js\/ui\//.test(s.url)) s.functions.forEach(f => { if (COUNTED[f.functionName]) n[COUNTED[f.functionName]] += f.ranges[0].count; }); }); return n; };
+await ev(() => {
+  for (let i = 0; i < 50; i++) fcGroups.push({ id: newId('g'), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: null, byCig: false });
+  for (let i = 0; i < 2000; i++) fcs.push({ id: newId('f'), code: 'FC' + i, name: 'Fund ' + i, groupId: fcGroups[i % 50].id });
 });
-check('renderAll on the org tab renders the chart only (FC table / result untouched)', perf.afterRenderAll.fcs === 0 && perf.afterRenderAll.res === 0 && perf.afterRenderAll.canvas === 1, JSON.stringify(perf.afterRenderAll));
-check('three org mutations with 2,000 FCs never rebuild the hidden FC table or result', perf.afterOrgOps.fcs === 0 && perf.afterOrgOps.res === 0, JSON.stringify(perf.afterOrgOps));
-check('three org mutations with 2,000 FCs take under 150 ms in total (chart re-render only)', perf.ms < 150, perf.ms + ' ms');
-check('opening the stale flow tab renders it exactly once; reopening without changes does not re-render', perf.afterShow.fcs === 1 && perf.afterShow.res === 1 && perf.afterReshow.fcs === 1 && perf.afterReshow.res === 1 && perf.rows === 2000 && !perf.stale.flow, JSON.stringify([perf.afterShow, perf.afterReshow]));
-await page.fill('#fcFilter', 'FC1999');
+await took(); await ev(() => renderAll()); const nAll = await took();                      // đang ở tab Sơ đồ -> chỉ sơ đồ được vẽ
+const ms = await ev(() => { const t0 = performance.now(); addChild(rootIds[0]); toggleStar(rootIds[0]); setT(rootIds[0], 'T1'); return Math.round(performance.now() - t0); }), nOrg = await took();
+await ev(() => showTab('flow')); const nShow = await took();
+await ev(() => { showTab('org'); showTab('flow'); }); const nAgain = await took();         // không đổi dữ liệu -> mở lại không vẽ lại
+const tab = await ev(() => { const tb = document.getElementById('fcTbody'), row = tb.querySelector('tr').getBoundingClientRect().height; return { rows: Math.round(tb.getBoundingClientRect().height / row), stale: staleTabs.flow }; });
+check('renderAll on the org tab renders the chart only (FC table / result untouched)', nAll.fcs === 0 && nAll.res === 0 && nAll.canvas === 1, JSON.stringify(nAll));
+check('three org mutations with 2,000 FCs never rebuild the hidden FC table or result', nOrg.fcs === 0 && nOrg.res === 0 && nOrg.canvas >= 3, JSON.stringify(nOrg));
+check('three org mutations with 2,000 FCs take under 150 ms in total (chart re-render only)', ms < 150, ms + ' ms');
+check('opening the stale flow tab renders it exactly once; reopening without changes does not re-render', nShow.fcs === 1 && nShow.res === 1 && nAgain.fcs === 0 && nAgain.res === 0 && tab.rows === 2000 && !tab.stale, JSON.stringify([nShow, nAgain, tab]));
+await page.fill('#fcFilter', 'FC1999'); await took();
 await page.evaluate(() => { const inp = document.querySelector('#fcTbody tr input'); inp.focus(); inp.value += 'X'; inp.dispatchEvent(new Event('input', { bubbles: true })); });
 await page.waitForTimeout(300);
-const typed = await ev(() => ({ ...__cnt, code: fcs[1999].code, dirty }));
-check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', typed.fcs === 1 && typed.res === 2 && typed.code === 'FC1999X' && typed.dirty, JSON.stringify(typed));
+const nTyped = await took(), typed = await ev(() => ({ code: fcs[1999].code, dirty }));
+check('typing in an FC row patches in place: result recomputed once after the debounce, FC table not rebuilt', nTyped.fcs === 0 && nTyped.res === 1 && typed.code === 'FC1999X' && typed.dirty, JSON.stringify([nTyped, typed]));
+await cdp.send('Profiler.stopPreciseCoverage'); await cdp.detach();
 
 // ---- bảng luồng duyệt lớn: xem theo FC × tách CIG với 2.000 FC = 30.000 dòng dữ liệu -> chỉ dựng tối đa RES_ROW_CAP, lọc chọn dữ liệu trước khi vẽ, Copy vẫn đủ ----
 const big = await ev(() => {
@@ -94,6 +87,11 @@ await page.fill('#pasteTa', 'Mã FC\tTên\nF9\tNinth');
 const guessed2 = await ev(() => document.getElementById('pasteHdr').checked);
 await page.click('#bPasteGo');
 check('a real label ("Mã FC") is guessed as header again on the next paste and dropped without any click', guessed2 === true && (await ev(() => fcs.length === 6 && fcs.slice(-1)[0].code === 'F9')));
+// phép đoán lấy dòng đầu tiên CÓ CHỮ; đổi chữ trong hộp thì đoán lại và quên lần bấm trước đó
+const hdrBox = () => ev(() => { const e = document.getElementById('pasteHdr'); return e.checked + ' ' + (e.dataset.touched || '-'); });
+await page.click('#bPaste'); await page.fill('#pasteTa', '\n  \nMã FC\tTên\nF10\tTenth'); const p1 = await hdrBox(); await page.click('#pasteHdr'); const p2 = await hdrBox();
+await page.fill('#pasteTa', 'FC011\tx'); const p3 = await hdrBox(); await page.fill('#pasteTa', '\nMã FC\tTên\nF10\tTenth'); const p4 = await hdrBox(); await page.click('#bPasteGo');
+check('the paste box guesses the header from the first non-empty line; the user\'s own tick counts only after they click, and is forgotten when the text changes', p1 === 'true -' && p2 === 'false 1' && p3 === 'false -' && p4 === 'true -' && (await ev(() => fcs.length === 7 && fcs[6].code === 'F10')), [p1, p2, p3, p4].join(' | '));
 
 // ---- mở file JSON qua ô chọn file: trùng ID -> từ chối, dữ liệu giữ nguyên; tham chiếu hỏng -> mở nhưng báo số lượng ----
 page.on('dialog', d => d.accept());                              // tài liệu đang có thay đổi chưa lưu -> app hỏi trước khi mở file khác

@@ -8,7 +8,7 @@ const ev = (fn, ...a) => page.evaluate(fn, ...a);
 await ev(() => {
   addRoot(); const a = rootIds[0]; nodes.get(a).dept = 'HQ'; nodes.get(a).person = 'Anna Lee'; nodes.get(a).star = true;
   addChild(a); const b = nodes.get(a).children[0]; nodes.get(b).dept = 'OPS'; nodes.get(b).person = 'John Smith'; nodes.get(b).star = true;
-  fcGroups.push({ id: 'g' + (gseq++), code: 'FCG01', name: 'Nhóm 1', cbqlns: a, byCig: false });
+  fcGroups.push({ id: newId('g'), code: 'FCG01', name: 'Nhóm 1', cbqlns: a, byCig: false });
   renderAll();
 });
 
@@ -55,8 +55,8 @@ check('#8 serializeAll writes v:SCHEMA_V (12)', c2.v === 12, String(c2.v));
 const c3 = await ev(() => {
   showTab('rules');                                  // tab ẩn không được vẽ nữa: mở tab Định nghĩa trước khi đụng DOM của nó
   const note = () => document.querySelector('#scenNote').textContent;
-  mutate(null, () => roleBoxes.push({ id: 'r' + (rseq++), kind: 'free', title: 'X', person: '' })); const rid = roleBoxes[roleBoxes.length - 1].id;
-  setRuleMode('vline'); setCurCig('c1');
+  mutate(null, () => roleBoxes.push({ id: newId('r'), kind: 'free', title: 'X', person: '' })); const rid = roleBoxes[roleBoxes.length - 1].id;
+  setRuleMode('vline'); document.querySelector('#cigToggle button[data-cig="c1"]').click();
   const opened = !vlineGrids.c1 && !ruleGrids.c1, noteOpen = note() === tf('scenFollow', { code: 'CI-SM', n: 0 });
   dropRole('Đỏ', 'TĐ2', rid);
   const split = !!vlineGrids.c1 && !ruleGrids.c1, noteOwn = note() === tf('scenOwn', { code: 'CI-SM', n: 1 });
@@ -75,7 +75,7 @@ check('#3 delete CIG removes ruleGrids AND vlineGrids entries', c3.both && !c3.r
 const c4 = await ev(() => {
   setRuleMode('flow'); setCurCig('');
   const a = rootIds[0]; const b = nodes.get(a).children[0];
-  const rid = 'r' + (rseq++); roleBoxes.push({ id: rid, kind: 'node', nodeId: b });
+  const rid = newId('r'); roleBoxes.push({ id: rid, kind: 'node', nodeId: b });
   dropRole('Vàng', 'TĐ2', rid); dropRole('Đỏ', 'TĐ3', rid);
   const usedBefore = usageCount(rid);
   delNode(b);
@@ -90,10 +90,11 @@ check('#4 toast reports 1 box / 2 cells', c4.toast.includes(c4.expected), c4.toa
 check('#4 undo restores box, cells and node', c4.back);
 
 // ---------- #5 execCommand returning false → blocked toast, not "copied" ----------
-const c5 = await ev(() => {
+const c5 = await ev(async () => {
   const oc = navigator.clipboard; Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   const oe = document.execCommand; document.execCommand = () => false;
-  copyText('x', 'COPIED-OK');
+  showTab('org'); document.getElementById('msg').textContent = ''; document.getElementById('bCopy').click();
+  await new Promise(r => setTimeout(r, 50));
   const toast = document.getElementById('msg').textContent;
   document.execCommand = oe; Object.defineProperty(navigator, 'clipboard', { value: oc, configurable: true });
   return { toast, expected: t('msgCopyBlocked') };

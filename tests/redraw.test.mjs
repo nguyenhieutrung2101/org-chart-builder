@@ -1,8 +1,8 @@
-// Vẽ lại đúng phần đã đổi (04a-redraw.js).
+// Vẽ lại đúng phần đã đổi (keyed() ở ui/dom.js, bảng dài ở ui/wintable.js).
 //   1. Sau MỌI chuỗi thao tác, màn hình phải giống hệt màn hình vẽ lại từ đầu (fuzz trên giao diện thật, 3 seed).
 //   2. Một thay đổi nhỏ chỉ dựng lại đúng phần tử của nó: đếm phần tử được thêm / gỡ, không đo thời gian nên máy chậm vẫn đúng.
 //   3. Bảng nhập dài: cuộn, gõ, thêm, xoá, lọc, nhảy tới, Undo… dù chỉ những dòng đang nhìn thấy có trong DOM.
-import { openApp, finish } from './_browser.mjs';
+import { openApp, withNames, finish } from './_browser.mjs';
 import { fuzzOps } from './_fuzz.mjs';
 import { rng } from './_node.mjs';
 const app = await openApp();
@@ -12,7 +12,7 @@ const errors = app.errors;
 async function part(fn){
   const ctx = await app.browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => { localStorage.setItem('ob_lang', 'vi'); window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; });
-  const page = await ctx.newPage(); page.setDefaultTimeout(8000);
+  const page = withNames(await ctx.newPage()); page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push('pageerror: ' + e.message)); page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(app.url + 'index.html#flow');
   await page.evaluate('window.rng = ' + rng + '; window.fuzzOps = ' + fuzzOps);
@@ -22,9 +22,8 @@ async function part(fn){
 }
 function setup(){
   window.confirm = () => true;
-  window.withPick = (id, v, fn) => { const s = $(id); if (![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v; fn(); };
   const HOSTS = { org: ['canvas', 'miniSvg', 'tblHost'], doc: ['docPage'], flow: ['flowResult'] };
-  window.screenNow = () => MOD === 'flow' ? curTab : MOD;
+  window.screenNow = () => V.mod === 'flow' ? V.tab : V.mod;
   // Màn hình đang có, thành chữ. Bỏ những thứ chỉ thuộc về một khoảnh khắc: hiệu ứng, box đang mờ dần, lời giải thích hiện khi rê chuột
   window.view = () => (HOSTS[screenNow()] || []).map(id => {
     const c = $(id).cloneNode(true);
@@ -35,9 +34,9 @@ function setup(){
   }).join('\n');
   window.fresh = () => {                                    // quên những gì đã vẽ trên màn hình này rồi vẽ lại như lần đầu
     const s = screenNow(), forget = (id) => { const h = $(id); if (h._kept) h._kept.forEach(k => k.el.remove()); h._kept = null; };
-    if (s === 'org'){ ['canvas', 'svg', 'miniSvg'].forEach(forget); orgTbl = null; $('tblHost').innerHTML = ''; }
-    if (s === 'doc'){ _page = null; $('docPage').innerHTML = ''; }
-    if (s === 'flow'){ resTbl = null; $('flowResult').innerHTML = ''; }
+    if (s === 'org'){ ['canvas', 'svg', 'miniSvg'].forEach(forget); $('tblHost').innerHTML = ''; }
+    if (s === 'doc') $('docPage').innerHTML = '';
+    if (s === 'flow') $('flowResult').innerHTML = '';
     renderAll();
   };
   // Hai bảng nhập: từng dòng trong DOM phải khớp dữ liệu, các hàng trống phải đúng chỗ của những dòng chưa dựng và không được lọt vào vùng nhìn. '' = đúng.
@@ -70,7 +69,7 @@ function setup(){
 // ---- 1. Giống hệt vẽ lại từ đầu, sau mọi chuỗi thao tác ----
 const fuzzed = [];
 const runSeed = (seed, steps) => part(async (page, ev) => fuzzed.push(await ev(([seed, steps]) => {
-  WIN_MIN = 6; WIN_SPARE = 2;                              // để vài chục dòng cũng đủ thành bảng "dựng từng phần"
+  WIN.min = 6; WIN.spare = 2;                              // để vài chục dòng cũng đủ thành bảng "dựng từng phần"
   const rnd = rng(seed), pick = (a) => a[Math.floor(rnd() * a.length)], word = () => pick(['ALPHA', 'BETA', 'ĐỘI 1', 'PHÒNG KẾ TOÁN NỘI BỘ VÀ KIỂM SOÁT', 'X Y Z', '=cmd', 'constructor', '<b>&amp;"\'', 'Nguyễn Văn A', '']);
   const ids = () => [...nodes.keys()], filter = (id, draw) => () => { $(id).value = pick(['', '', 'a', 'đội', '1', 'zzz']); draw(); };
   const core = fuzzOps(window, rnd, pick, word), row = (sel, i) => { const l = document.querySelectorAll(sel); if (l.length) type(pick([...l]).querySelectorAll('input')[i], word()); };
@@ -79,9 +78,9 @@ const runSeed = (seed, steps) => part(async (page, ev) => fuzzed.push(await ev((
     () => { if (ids().length) select(pick(ids()), rnd() < 0.3); }, () => select(null),
     () => type($(pick(['fD', 'fC', 'fP'])), word()), () => type($(pick(['dfD', 'dfC', 'dfP', 'dfDesc', 'dpHeader'])), word()),
     () => { if (sel && nodes.has(sel)) mutate(null, () => { const n = nodes.get(sel); n.desc = pick(['', '# Chức năng\nMột dòng khá dài để phải ngắt thành nhiều dòng', 'Ngắn']); n.hideLv = rnd() < 0.5; }); },
-    () => docSet(null, () => { doc.show[pick(['legend', 'notes', 'code', 'desc', 'hc', 'fit'])] = rnd() < 0.7; }), () => docSet(null, () => { doc.font = pick(['app', 'arial', 'times']); }),
-    () => docSet(null, () => { doc.scheme = doc.scheme === 'classic' ? 'pastel' : 'classic'; }), () => docSet(null, () => { doc.lang = doc.lang === 'vi' ? 'en' : 'vi'; }), () => docSet(null, () => { doc.page = pick(['A4', 'A3', 'A1']); doc.orient = pick(['L', 'P']); doc.autoH = rnd() < 0.3; }),
-    () => docSet(null, () => { doc.logo = pick(['', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10"><rect width="40" height="10" fill="red"/></svg>']); }),
+    () => docSet('show.' + pick(['legend', 'notes', 'code', 'desc', 'hc', 'fit']), rnd() < 0.7, renderDoc), () => docSet('font', pick(['app', 'arial', 'times']), renderDoc),
+    () => docSet('scheme', doc.scheme === 'classic' ? 'pastel' : 'classic', renderDoc), () => docSet('lang', doc.lang === 'vi' ? 'en' : 'vi', renderDoc), () => { docSet('page', pick(['A4', 'A3', 'A2']), renderDoc); docSet('orient', pick(['L', 'P']), renderDoc); docSet('autoH', rnd() < 0.3, renderDoc); },
+    () => docSet('logo', pick(['', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10"><rect width="40" height="10" fill="red"/></svg>']), renderDoc),
     () => setLang(LANG === 'vi' ? 'en' : 'vi'), () => tap('bTgl'), () => tap('bFlowView'),
     filter('fcFilter', () => renderFcs()), filter('grpFilter', () => renderGroups()), filter('resFilter', () => renderFlowResult()),
     () => row('#fcTbody tr[data-fcid]', pick([0, 1])), () => row('#grpTbody tr[data-gid]', pick([0, 1])),
@@ -108,7 +107,7 @@ const runSeed = (seed, steps) => part(async (page, ev) => fuzzed.push(await ev((
 const small = part(async (page, ev) => {
   const n = await ev(() => {
     addRoot(); mutate(null, () => { const r = rootIds[0]; Object.assign(nodes.get(r), { dept: 'GỐC', star: true, br: 'VH' }); let up = [r]; for (let k = 0; k < 80; k++){ const p = up[Math.floor(k / 4)], id = nn('PHÒNG ' + k, 'Trưởng phòng ' + k, 'Người ' + k, LEVELS[Math.min(LMAX, rnum(nodes.get(p).t) + 1)], p); nodes.get(p).children.push(id); up.push(id); }
-      for (let k = 0; k < 40; k++) fcGroups.push({ id: 'g' + (gseq++), code: 'G' + k, name: 'Nhóm ' + k, cbqlns: r, byCig: false }); for (let k = 0; k < 90; k++) fcs.push({ id: 'f' + (fseq++), code: 'F' + k, name: 'FC ' + k, groupId: fcGroups[k % 40].id }); });
+      for (let k = 0; k < 40; k++) fcGroups.push({ id: newId('g'), code: 'G' + k, name: 'Nhóm ' + k, cbqlns: r, byCig: false }); for (let k = 0; k < 90; k++) fcs.push({ id: newId('f'), code: 'F' + k, name: 'FC ' + k, groupId: fcGroups[k % 40].id }); });
     select(nodes.get(rootIds[0]).children[1]); $('bTgl').click();
     const o = { leaves: 0 }, id = sel, other = nodes.get(rootIds[0]).children[2], td = () => [...document.querySelectorAll('#tblHost td')];
     const cells = td().map(x => x.firstChild); (function walk(x){ const c = nodes.get(x).children; if (c.length) c.forEach(walk); else o.leaves++; })(id);
@@ -133,10 +132,20 @@ const small = part(async (page, ev) => {
     const a = cell(), t1 = a.title; mutate(null, () => { ruleGrids['']['Xanh'] = { 'TĐ1': { VH: 'r1' } }; }, renderFlowResult); const b = cell(); return { same: a === b, t1, t2: b.title }; });
   check('a cell that keeps its approver but gets them from another rule explains the new rule, not the old one', why.same && why.t1 !== why.t2 && why.t2.length > 10, JSON.stringify(why));
 });
+// Vẽ chỉ được đọc tài liệu: đang xem c2, một CIG có thật nhưng chưa có luật riêng ở chế độ nào
+const pure = part(async (page, ev) => {
+  const bad = await ev(() => {
+    addRoot(); addGroup(); addFc(); vAddRoot(); curCig = 'c2';
+    const now = () => [JSON.stringify(serializeAll()), undoStack.length, dirty, lastSnapKey].join('|'), wrong = [];
+    ['org', 'vline', 'rules', 'flow', 'doc'].forEach(s => { if (s === 'doc') showModule('doc'); else showTab(s); const b = now(); renderAll(); if (s === 'doc') renderDocAll(); else { renderTab(s); renderTab(s, true); } if (now() !== b) wrong.push(s); });
+    return wrong;
+  });
+  check('PROPERTY: rendering any tab or the print page (real renderers) never changes document, history or dirty', bad.length === 0, bad.join());
+});
 
 // ---- 3. Bảng nhập dài: 300 nhóm, 5.000 FC ----
 const long = (fn) => part(async (page, ev) => {
-  await ev(() => { mutate(null, () => { for (let k = 0; k < 300; k++) fcGroups.push({ id: 'g' + (gseq++), code: 'G' + String(k).padStart(3, '0'), name: 'Nhóm ' + k, cbqlns: null, byCig: k % 5 === 0 }); for (let k = 0; k < 5000; k++) fcs.push({ id: 'f' + (fseq++), code: 'FC' + String(k).padStart(4, '0'), name: 'Fund ' + k, groupId: fcGroups[k % 300].id }); }); showTab('flow'); });
+  await ev(() => { mutate(null, () => { for (let k = 0; k < 300; k++) fcGroups.push({ id: newId('g'), code: 'G' + String(k).padStart(3, '0'), name: 'Nhóm ' + k, cbqlns: null, byCig: k % 5 === 0 }); for (let k = 0; k < 5000; k++) fcs.push({ id: newId('f'), code: 'FC' + String(k).padStart(4, '0'), name: 'Fund ' + k, groupId: fcGroups[k % 300].id }); }); showTab('flow'); });
   const st = () => ev(() => { const tb = $('fcTbody'), sc = tb.closest('.scrollTbl'), b = sc.getBoundingClientRect(), r = [...tb.querySelectorAll('tr[data-fcid]')], h = r[r.length - 2].getBoundingClientRect().height, see = r.filter(x => x.getBoundingClientRect().bottom > b.top + tb.offsetTop + 2 && x.getBoundingClientRect().top < b.bottom - 2).map(x => fcs.findIndex(f => f.id === x.dataset.fcid));
     return { err: tableErr(), rows: r.length, total: Math.round(sc.scrollHeight - tb.offsetTop - fcs.length * h), first: see[0], last: see[see.length - 1], want: Math.floor(sc.scrollTop / h + 0.05), top: sc.scrollTop, h }; });
   await fn(page, ev, st);
@@ -180,7 +189,7 @@ const editing = long(async (page, ev, st) => {
   const lang = await ev(() => { setLang('en'); const a = tableErr(); setLang('vi'); return a + tableErr(); }); check('switching the language relabels the rows of a long table', lang === '', lang);
 });
 
-await Promise.all([11, 12, 13].map(seed => runSeed(seed, 900)).concat(small, scrolling, walking, editing));
+await Promise.all([11, 12, 13].map(seed => runSeed(seed, 900)).concat(small, pure, scrolling, walking, editing));
 fuzzed.sort((a, b) => a.seed - b.seed).forEach(f => check('FUZZ seed ' + f.seed + ': after any sequence of actions the kept screen equals a screen drawn from scratch', !f.bad && f.compared.org > 40 && f.compared.doc > 40 && f.compared.flow > 40, f.bad || JSON.stringify(f)));
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 await app.close();

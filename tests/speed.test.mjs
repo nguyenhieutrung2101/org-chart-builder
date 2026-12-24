@@ -5,7 +5,7 @@
 // Đó là số trên máy chuẩn, máy làm xong việc mẫu machine() trong REF ms. Máy chậm hơn thì mức nới đúng theo tỉ lệ, máy nhanh hơn thì giữ nguyên mức.
 // Vượt mức thì đo lại, tối đa 3 lần: chậm vì máy đang bận thì lần sau hết, chậm vì code thì lần nào cũng chậm. Quá 3 lần mức thì khỏi đo lại.
 // File đo có cả 1.000 box lẫn 5.000 Fund Center. Chạy riêng một mình (run.mjs chạy từng suite một). `SLOW=4 node tests/speed.test.mjs` hãm CPU 4 lần, để thử chính cách nới mức.
-import { openApp, finish } from './_browser.mjs';
+import { openApp, withNames, finish } from './_browser.mjs';
 const REF = 45, KEY = 16, ACT = 50, OPEN = 300;
 const app = await openApp(); const R = [], errors = app.errors;
 async function newPage(){
@@ -31,12 +31,12 @@ async function limit(name, max, measure){
   }
   R.push((ok ? 'PASS' : 'FAIL') + '  ' + name + '  → ' + log.join('; '));
 }
-const setup = async (p) => { await p.goto(app.url + 'index.html#flow'); await p.evaluate(() => {
+const setup = async (p) => { await withNames(p).goto(app.url + 'index.html#flow'); await p.evaluate(() => {
   mutate(null, () => {
     const q = [nn('GỐC', 'Tổng giám đốc', 'Nguyễn Văn Gốc', 'CC', null)]; rootIds.push(q[0]); let k = 1;
     for (let i = 0; k < 1000; i++) for (let j = 0; j < 5 && k < 1000; j++, k++){ const p = q[i], id = nn('PHÒNG BAN SỐ ' + k, 'Trưởng phòng ' + k, 'Người Phụ Trách ' + k, LEVELS[Math.min(LMAX, rnum(nodes.get(p).t) + 1)], p); nodes.get(p).children.push(id); q.push(id); if (k % 10 === 0) nodes.get(id).star = true; }
-    const st = starredNodes(); for (let g = 0; g < 300; g++) fcGroups.push({ id: 'g' + (gseq++), code: 'FCG' + g, name: 'Nhóm số ' + g, cbqlns: st[g % st.length].id, byCig: false });
-    for (let f = 0; f < 5000; f++) fcs.push({ id: 'f' + (fseq++), code: 'FC' + String(f).padStart(5, '0'), name: 'Fund Center ' + f, groupId: fcGroups[f % 300].id });
+    const st = starredNodes(); for (let g = 0; g < 300; g++) fcGroups.push({ id: newId('g'), code: 'FCG' + g, name: 'Nhóm số ' + g, cbqlns: st[g % st.length].id, byCig: false });
+    for (let f = 0; f < 5000; f++) fcs.push({ id: newId('f'), code: 'FC' + String(f).padStart(5, '0'), name: 'Fund Center ' + f, groupId: fcGroups[f % 300].id });
   });
   void document.body.offsetHeight;
   window.time = (fn) => { const s = performance.now(); fn(); void document.body.offsetHeight; return performance.now() - s; };

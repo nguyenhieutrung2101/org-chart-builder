@@ -29,13 +29,14 @@ check('focus chip shows label + name', /Focus:\s*ALPHA/.test(chipTxt), chipTxt.t
 check('#focusName populated', (await page.textContent('#focusName')) === 'ALPHA');
 
 // 4. copyText fallback path: clipboard + execCommand both fail → toast must show, no throw
-const fallback = await page.evaluate(() => {
+const fallback = await page.evaluate(async () => {
   const origClip = navigator.clipboard;
   Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   const origExec = document.execCommand;
   document.execCommand = () => { throw new Error('blocked'); };
-  let threw = null;
-  try { copyText('hello', 'ok!'); } catch (e) { threw = e.message; }
+  let threw = null; window.addEventListener('unhandledrejection', (e) => { threw = String(e.reason); }); document.getElementById('msg').textContent = '';
+  try { copyTable(); } catch (e) { threw = e.message; }
+  await new Promise(r => setTimeout(r, 50));
   const toast = document.getElementById('msg') ? document.getElementById('msg').textContent : document.body.innerText;
   document.execCommand = origExec;
   Object.defineProperty(navigator, 'clipboard', { value: origClip, configurable: true });

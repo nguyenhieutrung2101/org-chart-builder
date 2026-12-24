@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { defineNames, modulesOf } from './_names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -31,13 +32,26 @@ export function startServer(port, hook){
   });
 }
 
+// Gắn mọi tên của app lên window sau mỗi lần trang mở (xem _names.mjs): page.evaluate gọi thẳng addRoot(), đọc nodes, sel… như trong code của app.
+// Module đã được app nạp nên import() ở đây trả về đúng những module đang chạy, không phải một bản khác. undo / redo là phím tắt, như người dùng bấm.
+const FILES = modulesOf('core', 'platform', 'app', 'ui');
+const addNames = `Promise.all(${JSON.stringify(FILES)}.map(f => import(new URL('js/' + f, document.baseURI).href).then(m => [f, m]))).then(list => {
+  (${defineNames})(window, Object.fromEntries(list));
+  const press = (key) => () => { document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true })); };
+  Object.defineProperties(window, { undo: { configurable: true, value: press('z') }, redo: { configurable: true, value: press('y') } });
+})`;
+export function withNames(page){
+  ['goto', 'reload'].forEach(k => { const go = page[k].bind(page); page[k] = async (...a) => { const r = await go(...a); await page.evaluate(addNames); return r; }; });
+  return page;
+}
+
 export async function openApp(opts){
   opts = opts || {};
   const pw = await import(process.env.PW_MODULE || 'playwright');
   const { srv, url } = await startServer();
   const browser = await pw.chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
   // Service worker (sw.js) chỉ có việc ở offline.test.mjs; suite khác chặn nó, vì page.route không thấy request đi qua service worker
-  const page = await browser.newPage({ viewport: { width: opts.width || 1400, height: opts.height || 900 }, serviceWorkers: 'block' });
+  const page = withNames(await browser.newPage({ viewport: { width: opts.width || 1400, height: opts.height || 900 }, serviceWorkers: 'block' }));
   // Chromium headless không bao giờ trả lời hộp xin quyền Local Font Access và hộp chọn nơi lưu -> gỡ hai API; test nào cần thì tự mock
   await page.addInitScript(() => { window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; });
   const errors = [];
