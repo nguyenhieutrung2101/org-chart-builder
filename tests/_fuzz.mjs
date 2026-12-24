@@ -81,6 +81,8 @@ function fuzz(seed, steps){
     try { ops[opIdx](); } catch (e) { bad = 'step ' + i + ' op ' + opIdx + ' threw: ' + e.message; break; }
     const inv = A.checkInvariants();
     if (inv.length){ bad = 'step ' + i + ' op ' + opIdx + ' broke invariants: ' + inv.join(', '); break; }
+    const sneaky = A.docDiff(A.curMap(), A.docMap());                                      // mutate() là cửa duy nhất: không thao tác nào sửa tài liệu ở ngoài nó
+    if (sneaky.length){ bad = 'step ' + i + ' op ' + opIdx + ' changed the document outside mutate(): ' + sneaky[0].join(' '); break; }
     if (opIdx < edits && top() !== topBefore && A.undoStack.length >= lenBefore){          // thao tác vừa thêm một bước
       const after = state(), keyAfter = A.lastSnapKey, view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
       shots.set(top(), [before, after]);

@@ -15,6 +15,7 @@ var TYPE_GAP = 3000;                     // ngừng quá 3 giây rồi gõ tiế
 var lastSnapKey = null, lastSnapAt = 0;  // ô đang gõ dở và lúc gõ gần nhất — để gộp cả lượt gõ thành một bước
 var dirty = false;                       // tài liệu khác với bản đã lưu (hoặc vừa mở)
 var cleanMap = null;                     // docMap của bản đã lưu đó, chụp đúng lúc tài liệu rời khỏi nó; nhờ vậy lùi về đúng bản đã lưu thì hết "chưa lưu"
+var docSnap = null;                      // docMap sau lần đổi gần nhất, cũng là bảng "trước" của lần đổi tới (đỡ chụp lại); null = vừa nạp tài liệu khác, chưa chụp
 
 function docLists(){ return { g:fcGroups, f:fcs, r:roleBoxes, c:cigs }; }
 function docMap(){
@@ -33,6 +34,7 @@ function docMap(){
   Object.keys(doc).forEach(function(k){ m.set('d/' + k, S(doc[k])); });
   return m;
 }
+function curMap(){ return docSnap || (docSnap = docMap()); }
 function docDiff(a, b){
   var out = [];
   b.forEach(function(v, k){ var o = a.has(k) ? a.get(k) : null; if (o !== v) out.push([k, o, v]); });
@@ -70,7 +72,7 @@ function docPatch(ch, dir){
 function docReset(map){
   nodes = new Map(); vnodes = new Map(); fcGroups = []; fcs = []; roleBoxes = []; cigs = []; ruleGrids = { '':{} }; vlineGrids = { '':{} };
   docPatch(Array.from(map, function(e){ return [e[0], null, e[1]]; }), 1);
-  keepView();
+  docSnap = map; keepView();
 }
 function keepView(){                     // người dùng vẫn đứng nguyên chỗ; chỉ bỏ chọn thứ không còn tồn tại
   if (sel && !nodes.has(sel)) sel = null;
@@ -90,10 +92,10 @@ function mergeChanges(a, b){
 // Lỗi ở bước 2/3 -> khôi phục đúng trạng thái trước, lịch sử CHƯA bị đụng, toast, ném lỗi tiếp để console / test thấy. fn không đổi gì -> không
 // ghi gì: một cú bấm không có tác dụng không thành một bước Undo. Lỗi trong after xảy ra SAU commit: không khôi phục. Trả về kết quả của fn.
 function mutate(key, fn, after){
-  var before = docMap(), r, bad, ch;
+  var before = curMap(), r, bad, ch;
   try { r = fn(); bad = checkInvariants(); if (bad.length) throw new Error('invariants: ' + bad.join('; ')); }
   catch(e){ docReset(before); renderAll(); msg(t('msgMutateFail')); throw e; }
-  ch = docDiff(before, docMap());
+  docSnap = docMap(); ch = docDiff(before, docSnap);
   if (ch.length) commit(key, ch, before);
   (after || renderAll)();
   return r;
@@ -110,7 +112,7 @@ function commit(key, ch, before){
   docChanged();
 }
 function addStep(s){ undoStack.push(s); if (undoStack.length > UNDO_MAX) undoStack.shift(); }
-function isDirty(){ return !cleanMap || docDiff(cleanMap, docMap()).length > 0; }
+function isDirty(){ return !cleanMap || docDiff(cleanMap, curMap()).length > 0; }
 // Việc phải làm sau MỌI thay đổi của tài liệu, từ đâu cũng vậy (sửa, lùi, tiến, mở file): tab đang ẩn thành cũ, hẹn ghi nháp, các nút trên thanh đầu
 function docChanged(){ markStale(); draftSoon(); docButtons(); }
 function docButtons(){                               // Hoàn tác / Làm lại sáng khi còn bước; chấm trên nút Lưu = còn thay đổi chưa vào file
@@ -123,12 +125,12 @@ function redo(){ travel(redoStack, undoStack, 1); }
 function travel(from, to, dir){
   if (abortRowDrag()) return;                        // đang kéo box dở: phím tắt = bỏ cú kéo, không lùi / tiến thêm bước nào
   if (!from.length){ msg(t(dir < 0 ? 'msgNoUndo' : 'msgNoRedo')); return; }
-  var refocus = focusMark(), s = from[from.length - 1], before = docMap(), where = '';
+  var refocus = focusMark(), s = from[from.length - 1], before = curMap(), where = '';
   if (!dirty) cleanMap = before;
   try {
     if (s.other) s.other = docSwap(s.other);
     else {
-      docPatch(s.ch, dir); keepView();
+      docPatch(s.ch, dir); docSnap = null; keepView();
       if (checkInvariants().length) throw new Error('invariants after ' + (dir < 0 ? 'undo' : 'redo'));
       dirty = isDirty(); where = elsewhere(s.ch);
     }

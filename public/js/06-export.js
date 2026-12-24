@@ -257,7 +257,7 @@ function applyState(d){
   else { cigs = defaultCigs(); cseq = 4; }
   curCig = '';
   doc = cleanDoc(d.doc);
-  sel = null;
+  sel = null; docSnap = null;
   return { dropped: dropped, old: old };
 }
 // Trước v12 mỗi CIG giữ một bản chép cả bảng Chung. Chỉ giữ lại ô khác Chung. Ô có ở Chung mà CIG không có nghĩa là CIG đó đã bỏ bước ấy:
