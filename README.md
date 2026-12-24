@@ -2,7 +2,7 @@
 
 > **project affogato** — made with ❤️ by Trung
 
-Công cụ vẽ **sơ đồ tổ chức** dùng cho hai việc: **trình bày sơ đồ trên trang in** (khổ giấy, font, bảng màu, ghi chú, định biên, PDF) và **sinh bảng luồng duyệt ngân sách** cho từng nhóm Fund Center từ luật phê duyệt — chạy hoàn toàn trên trình duyệt, không cần backend, không cài gì.
+Công cụ vẽ **sơ đồ tổ chức** dùng cho hai việc: **trình bày sơ đồ trên trang in** (khổ giấy, font, bảng màu, ghi chú, định biên, PDF) và **sinh bảng luồng duyệt ngân sách** cho từng nhóm Fund Center từ luật phê duyệt — chạy hoàn toàn trên trình duyệt, không cần backend, không cài gì; đã mở một lần thì mất mạng vẫn dùng được.
 
 🌐 **Bản chạy thử:** https://org-chart-builder.nguyenhieutrung2101.workers.dev
 
@@ -35,7 +35,7 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 - **Hai kiểu nối** giữ bản vẽ đồng nhất (không kéo đường nối tay): mặc định các con **dàn ngang** nối từ cạnh dưới cha; tick **"Xếp dọc thành nhóm"** cho một số con thì chúng thành **một cột dọc** nối bằng một đường dọc bên trái vào cạnh trái từng box (cột đứng ngoài cùng bên trái nếu còn con dàn ngang, treo ngay dưới cha nếu chỉ có nhóm này).
 - **Zoom mượt** quanh con trỏ (lăn chuột) và **kéo nền để di chuyển trang** (không bôi đen chữ).
 - **Font**: font của app, Arial, Times New Roman. **Bảng màu**: bảng màu gốc của văn bản sơ đồ tổ chức (mặc định, đúng mã màu chuẩn) hoặc pastel của app.
-- **In / Save as PDF** qua hộp thoại in của trình duyệt (vector, đúng khổ giấy), hoặc **⬇ Tải PDF** trực tiếp — PDF vector **nhúng đúng font đang chọn**: trên Chrome/Edge desktop, app xin quyền đọc font máy (Local Font Access, hỏi một lần) để lấy chính Arial / Times New Roman đang hiện trên màn hình; trình duyệt khác hoặc từ chối thì nhúng Liberation cùng metric (đủ dấu tiếng Việt). Chữ được đo bằng chính font sẽ nhúng nên luôn nằm gọn trong box. Thư viện jsPDF + svg2pdf chỉ nạp khi bấm; mất mạng lúc nạp thì bấm lại là được.
+- **In / Save as PDF** qua hộp thoại in của trình duyệt (vector, đúng khổ giấy), hoặc **⬇ Tải PDF** trực tiếp — PDF vector **nhúng đúng font đang chọn**: trên Chrome/Edge desktop, app xin quyền đọc font máy (Local Font Access, hỏi một lần) để lấy chính Arial / Times New Roman đang hiện trên màn hình; trình duyệt khác hoặc từ chối thì nhúng Liberation cùng metric (đủ dấu tiếng Việt). Chữ được đo bằng chính font sẽ nhúng nên luôn nằm gọn trong box. Thư viện jsPDF + svg2pdf chỉ nạp khi bấm; mất mạng thì lấy từ bộ đã lưu trên máy.
 
 ## 📗 Module Luồng duyệt
 
@@ -45,7 +45,7 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 - Đánh dấu **★ CBQLNS** (cán bộ quản lý ngân sách) — nguồn để gán cho nhóm Fund Center và để đưa lên cây Ngành dọc.
 - Đánh dấu **nhánh** bằng dropdown trong panel: **Vận hành (VH) / Kinh doanh (SM) / Hỗ trợ (BO) / IT / Kế toán (KT)**. Một loại nhánh có thể gắn lên nhiều box; cả cây con kế thừa; CBQLNS không nằm dưới nhánh nào thì dùng luật **Còn lại**. Badge nhánh tự đổi màu khi trùng màu cấp để không bị hòa lẫn.
 - **Zoom mượt 20%–200%** quanh con trỏ (lăn chuột, nút −/＋/100%/Vừa màn hình; sơ đồ quá rộng thì "Vừa màn hình" thu tiếp tới khi thấy hết) + **minimap** góc trái tự co theo tỷ lệ sơ đồ, bấm/kéo để di chuyển nhanh.
-- Kéo nền để pan, **focus một nhánh**, thu gọn/bung cấp dưới từng box, ẩn sơ đồ/panel, **hoàn tác Ctrl+Z**.
+- Kéo nền để pan, **focus một nhánh**, thu gọn/bung cấp dưới từng box, ẩn sơ đồ/panel, **hoàn tác Ctrl+Z / làm lại Ctrl+Y** (200 bước, chung cho cả hai module; bước nằm ở tab khác thì app nói rõ ở đâu).
 - **Bảng phân cấp** (mặc định thu gọn) tự cập nhật, cột thẳng hàng theo cấp.
 
 ### 2. 🌐 Ngành dọc
@@ -64,6 +64,7 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 
 ### 4. 📗 Luồng duyệt
 - **Nhóm Fund Center** (mã FCG, tên, gán CBQLNS, toggle *1 luồng / Theo CIG*) và **Fund Center** (mã, tên, nhóm) — có lọc nhanh, nút **Copy** (TSV) và **Dán từ Excel** trên cả hai card:
+  - Bảng dài hơn 200 dòng chỉ dựng những dòng đang nhìn thấy nên 5.000 Fund Center vẫn gõ và cuộn mượt. Muốn tìm một dòng thì dùng ô **Lọc** của bảng: Ctrl+F của trình duyệt chỉ thấy các dòng đang hiện.
   - FCG: `Mã ⇥ Tên ⇥ Tên người CBQLNS` — khớp người theo tên box ★ **chỉ khi có đúng một box ★ tên đó**; trùng mã thì cập nhật dòng cũ; nhóm cùng tên chưa có mã thì nhận mã đó.
   - FC: `Mã ⇥ Tên ⇥ Tên nhóm ⇥ Mã nhóm` — **mã FC đã có thì cập nhật dòng cũ** (ô để trống giữ giá trị cũ), nên dán lại cả danh sách không nhân đôi. Cột mã nhóm có ghi thì tìm nhóm theo **mã**, để trống thì tìm theo tên, chỉ tự gán khi duy nhất; chưa có thì tạo mới.
   - So khớp không phân biệt hoa thường, dấu gõ liền hay tách rời, dấu cách cứng hay ký tự vô hình từ Excel.
@@ -76,8 +77,10 @@ Chuyển động trong app chỉ dùng transform/opacity, 120–450 ms, tôn tr�
 - Xem gộp theo nhóm hoặc bung theo từng FC; **ô lọc nhanh** theo tên nhóm/FC; **copy bảng** dán thẳng vào Excel; **Ctrl+P in cả bảng** (hoặc phần đang lọc) trên A4 ngang, không cắt đôi một nhóm; nút ẩn khu nhập liệu để bảng chiếm trọn màn hình.
 
 ### 💾 Dữ liệu & xuất
-- **Lưu / Mở JSON** (schema **v12**): sơ đồ (kèm định biên, ghi chú, mô tả, vị trí kéo tay) + thiết lập trang in + cây Ngành dọc + nhóm/FC + box vai trò + hai bộ luật (theo CIG) + danh sách CIG trong 1 file. Dữ liệu **chỉ nằm trong file của bạn**, không lưu trên server. File bản cũ vẫn mở được (tự nâng cấp) và ra đúng người duyệt như trước, trừ những ô mà "Còn lại" giờ nhận thêm nhánh: app báo số ô và liệt kê trong Kiểm tra luật. File lưu bằng bản mới hơn sẽ có cảnh báo.
-- **Lưu** trên Chrome / Edge mở hộp chọn nơi lưu (ghi đè file cũ được); đóng hộp hoặc ghi lỗi thì tài liệu vẫn được tính là chưa lưu. Trình duyệt khác tải file xuống. **Mở** file khác khi chưa lưu thì app hỏi trước, và Ctrl+Z ngay sau đó đưa tài liệu đang làm dở trở lại.
+- **Lưu / Mở JSON** (schema **v12**): sơ đồ (kèm định biên, ghi chú, mô tả, vị trí kéo tay) + thiết lập trang in + cây Ngành dọc + nhóm/FC + box vai trò + hai bộ luật (theo CIG) + danh sách CIG trong 1 file. Dữ liệu **chỉ nằm trên máy bạn** (file JSON và bản nháp bên dưới), không gửi lên server. File bản cũ vẫn mở được (tự nâng cấp) và ra đúng người duyệt như trước, trừ những ô mà "Còn lại" giờ nhận thêm nhánh: app báo số ô và liệt kê trong Kiểm tra luật. File lưu bằng bản mới hơn sẽ có cảnh báo.
+- **Lưu** trên Chrome / Edge mở hộp chọn nơi lưu (ghi đè file cũ được); đóng hộp hoặc ghi lỗi thì tài liệu vẫn được tính là chưa lưu. Trình duyệt khác tải file xuống. **Mở** file khác khi chưa lưu thì app hỏi trước, và Ctrl+Z ngay sau đó đưa tài liệu đang làm dở trở lại. Nút Lưu JSON có **chấm đỏ** khi còn thay đổi chưa vào file; hoàn tác về đúng bản đã lưu thì chấm tắt.
+- **Tự lưu nháp**: phần chưa lưu vào file được chép vào trình duyệt trên máy bạn, chậm nhất một giây sau khi sửa. Lỡ đóng tab, trình duyệt treo hay máy tắt thì lần mở app sau có thẻ hỏi **Khôi phục / Bỏ / để sau**. Lưu xong thì nháp tự xoá; mỗi tab một bản nháp riêng. Máy dùng chung nhiều người thì nên bấm Lưu JSON trước khi rời máy, lưu xong là nháp được xoá.
+- **Mất mạng vẫn dùng được**: lần mở đầu tiên, app lưu sẵn khoảng 4 MB trên máy (chỉ là file của app, không có dữ liệu của bạn). Từ đó mất mạng vẫn mở được app, sửa và tải PDF. Có mạng thì luôn chạy bản mới nhất; máy chủ lỗi hoặc quá 4 giây chưa trả lời thì mở bằng bộ đã lưu.
 - **Copy bảng** (TSV, dán vào Excel không vỡ cột) cho bảng phân cấp, bảng FCG/FC và bảng luồng duyệt.
 - **Xuất .drawio** (mở bằng [draw.io](https://app.diagrams.net) — giữ màu, vị trí, thuộc tính).
 
@@ -88,7 +91,7 @@ Mở https://org-chart-builder.nguyenhieutrung2101.workers.dev — hoặc chạy
 ```bash
 git clone https://github.com/nguyenhieutrung2101/org-chart-builder.git
 # mở public/index.html bằng trình duyệt là xong — không cần cài gì
-# (riêng nút "Tải PDF" cần chạy qua một web server, vd: npx serve public; "In / Save as PDF" thì không cần)
+# (riêng nút "Tải PDF" và mở lại khi mất mạng cần chạy qua một web server, vd: npx serve public; "In / Save as PDF" thì không cần)
 ```
 
 Ứng dụng là **trang tĩnh, không build step**: `public/index.html` + `css/app.css` + các file `js/` nạp theo thứ tự (state dùng chung là global). Không phụ thuộc thư viện ngoài, trừ jsPDF + svg2pdf (đã vendor, chỉ nạp khi tải PDF).
@@ -101,11 +104,12 @@ Deploy tự động lên **Cloudflare Workers** (static assets) mỗi khi merge 
 org-chart-builder/
 ├── public/
 │   ├── _headers            # header bảo mật khi deploy (CSP: chỉ chạy script của app, không nối ra ngoài)
+│   ├── sw.js               # service worker: mở được app khi mất mạng. Thêm file vào public/ thì thêm tên vào FILES ở đây
 │   ├── index.html          # markup: header, landing + popup giới thiệu, module Luồng duyệt (4 tab), module Trình bày, toast
 │   ├── css/app.css         # toàn bộ style (cả rule in)
-│   ├── js/01…12-*.js       # mỗi section một file, nạp theo thứ tự: hằng số, i18n, state, model, render,
-│   │                       #   export, ngành dọc, luồng, bộ tra luật (08a-approval.js), luật, zoom,
-│   │                       #   module Trình bày (11-doc.js), wiring
+│   ├── js/01…12-*.js       # mỗi section một file, nạp theo thứ tự: hằng số, i18n, state, lịch sử Undo / Redo (03a-history.js),
+│   │                       #   model, vẽ lại đúng phần đổi (04a-redraw.js), render, export, bản nháp (06a-draft.js), ngành dọc,
+│   │                       #   luồng, bộ tra luật (08a-approval.js), luật, zoom, module Trình bày (11-doc.js), wiring
 │   ├── js/vendor/          # jsPDF + svg2pdf (MIT) — chỉ nạp khi bấm "Tải PDF"
 │   └── fonts/              # Liberation Sans/Serif (SIL OFL) nhúng vào PDF
 ├── tests/                  # ba tầng: logic + fuzz trong Node (_node.mjs), hành vi UI và chất lượng bằng Playwright (_browser.mjs)
@@ -122,14 +126,14 @@ org-chart-builder/
 npm install          # cài playwright (Chromium)
 npm test             # chạy mọi tests/*.test.mjs; node tests/run.mjs doc  -> chỉ bộ "doc"
 node tests/run.mjs logic   # tầng Node: không cần Chromium, vài giây
-npm run check        # node --check từng file js/
+npm run check        # node --check từng file js/ và sw.js
 ```
 
 Ba tầng test (chi tiết trong `docs/ARCHITECTURE.md`):
 
-- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): nạp thẳng `js/01…11` vào một `vm` context với DOM giả, thay lớp vẽ bằng hàm rỗng. Kiểm tra mốc Save/undo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, bộ tra luật (gồm 160 file bản cũ ngẫu nhiên so với cách tính của bản cũ), và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo phải về đúng trạng thái trước, serialize → apply → serialize phải idempotent.
-- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `rules`, `doc`, `landing`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được. Server test gửi đúng các header trong `public/_headers`.
-- **Chất lượng** (`tests/quality.test.mjs`): mốc Save qua UI thật, **ngưỡng hiệu năng** với 2.000 FC (thao tác ở sơ đồ không dựng lại bảng đang ẩn, dưới 150 ms; xem theo FC × CIG chỉ dựng tối đa 2.500 dòng), dán mơ hồ qua UI, mở file JSON trùng ID / tham chiếu hỏng qua ô chọn file.
+- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): nạp thẳng `js/01…11` vào một `vm` context với DOM giả, thay lớp vẽ bằng hàm rỗng. Kiểm tra mốc Save/undo/redo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, bộ tra luật (gồm 160 file bản cũ ngẫu nhiên so với cách tính của bản cũ), và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo rồi redo phải ra đúng từng trạng thái, serialize → apply → serialize phải idempotent.
+- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `rules`, `doc`, `landing`, `draft`, `redraw`, `offline`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được, đóng tab đột ngột rồi khôi phục, màn hình vá từng phần giống hệt màn hình vẽ lại từ đầu sau 2.700 thao tác ngẫu nhiên, mất mạng vẫn mở app và xuất PDF. Server test gửi đúng các header trong `public/_headers`.
+- **Chất lượng** (`quality`, `speed`): mốc Save qua UI thật, dán mơ hồ qua UI, mở file JSON trùng ID / tham chiếu hỏng qua ô chọn file; và **ngưỡng tốc độ** với 1.000 box + 5.000 FC: mỗi phím dưới 16 ms, một thao tác dưới 50 ms, mở tab Luồng duyệt dưới 300 ms. Vượt mức là đỏ; máy chậm thì mức nới theo tốc độ máy.
 
 CI: `.github/workflows/test.yml` chạy toàn bộ trên mỗi PR.
 
@@ -142,6 +146,7 @@ Deploy thủ công: `npx wrangler deploy`
 | Thao tác | Cách làm |
 |---|---|
 | Hoàn tác | `Ctrl/⌘ + Z` (trong ô "Dán từ Excel" và các ô lọc là undo của chính ô đó) |
+| Làm lại | `Ctrl + Y` hoặc `Ctrl/⌘ + Shift + Z` |
 | Đổi ngôn ngữ | Nút **English / Tiếng Việt** ở góc landing hoặc header |
 | Xem lại Có gì mới / Về dự án | Nút ở góc dưới-trái landing (Esc hoặc bấm ra ngoài để đóng) |
 | Zoom sơ đồ | Lăn chuột trên canvas (quanh con trỏ), hoặc nút −/＋/100%/Vừa màn hình |
@@ -164,6 +169,6 @@ Deploy thủ công: `npx wrangler deploy`
 
 ## Tài liệu cho người sửa code
 
-`docs/ARCHITECTURE.md` là bản đồ một trang: mọi thay đổi dữ liệu đi qua `mutate()` (snapshot undo + cờ chưa lưu + vẽ lại luôn đi cùng nhau), `renderAll()` chỉ vẽ tab đang mở, `applyState()` là bộ validate duy nhất khi nạp file, `checkInvariants()` mô tả bất biến dữ liệu bằng code.
+`docs/ARCHITECTURE.md` là bản đồ một trang: mọi thay đổi dữ liệu đi qua `mutate()` (lịch sử Undo / Redo, cờ chưa lưu, bản nháp và vẽ lại luôn đi cùng nhau), `renderAll()` chỉ vẽ tab đang mở, `applyState()` là bộ validate duy nhất khi nạp file, `checkInvariants()` mô tả bất biến dữ liệu bằng code.
 
 `docs/FUNCTIONS.md` liệt kê toàn bộ hàm trong `public/js/*.js` theo từng file (số dòng, chữ ký, mục đích, gọi đến / được gọi bởi, side-effect, entry point **[PUBLIC]**) kèm nhật ký các lần dọn dead code và sửa lỗi từ code review.
