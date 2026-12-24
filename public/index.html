@@ -29,6 +29,7 @@
   </div>
   <div class="grp">
     <button id="bUndo" class="ghost" title="Ctrl+Z" data-i18n="btnUndo">↶ Hoàn tác</button>
+    <button id="bRedo" class="ghost" title="Ctrl+Y / Ctrl+Shift+Z" data-i18n="btnRedo">↷ Làm lại</button>
   </div>
   <div class="grp">
     <button id="bLang" class="ghost" title="Switch language / Chuyển ngôn ngữ">English</button>
@@ -341,7 +342,7 @@
         </div>
         <div id="pasteBoxGrp" style="display:none;margin-top:9px">
           <div class="hint" data-i18n-html="pasteGrpHint">Dán 3 cột từ Excel: <b>Mã FCG ⇥ Tên nhóm ⇥ Tên người CBQLNS</b> (cột CBQLNS được phép trống; khớp theo tên người của box ★ trên sơ đồ, không phân biệt hoa thường, chỉ tự gán khi có đúng một box ★ tên đó; trùng mã FCG thì cập nhật dòng cũ; nhóm cùng tên chưa có mã thì nhận mã; dòng không gán được sẽ được liệt kê).</div>
-          <textarea id="pasteTaGrp" placeholder="FCG01&#9;VH Vùng 1&#9;Nguyễn Văn A"></textarea>
+          <textarea id="pasteTaGrp" data-own-undo placeholder="FCG01&#9;VH Vùng 1&#9;Nguyễn Văn A"></textarea>
           <div class="miniRow"><button id="bPasteGrpGo" class="primary" data-i18n="btnPasteGo">Nhập</button><button id="bPasteGrpCancel" data-i18n="btnPasteCancel">Hủy</button>
             <label class="pasteOpt"><input type="checkbox" id="pasteHdrGrp"> <span data-i18n="ckPasteHdr">Dòng đầu là tiêu đề (bỏ qua)</span></label></div>
           <div id="pasteNotesGrp" class="pasteNotes" hidden></div>
@@ -369,7 +370,7 @@
         </div>
         <div id="pasteBox">
           <div class="hint" data-i18n-html="pasteHint">Dán 3–4 cột từ Excel: <b>Mã FC ⇥ Tên ⇥ Tên nhóm ⇥ Mã nhóm</b> (hai cột nhóm được phép trống). Mã FC đã có thì cập nhật dòng cũ, ô để trống giữ giá trị cũ. Cột mã nhóm có ghi thì tìm nhóm theo mã, để trống thì tìm theo tên; chưa có nhóm đó thì tạo mới. Dòng nào app không quyết được sẽ được liệt kê để bạn xem lại.</div>
-          <textarea id="pasteTa" placeholder="ID00T00101&#9;Depot 1 - Kapuk&#9;VH Vùng 1&#10;ID00T00201&#9;Depot 2 - Limo&#9;VH Vùng 1"></textarea>
+          <textarea id="pasteTa" data-own-undo placeholder="ID00T00101&#9;Depot 1 - Kapuk&#9;VH Vùng 1&#10;ID00T00201&#9;Depot 2 - Limo&#9;VH Vùng 1"></textarea>
           <div class="miniRow"><button id="bPasteGo" class="primary" data-i18n="btnPasteGo">Nhập</button><button id="bPasteCancel" data-i18n="btnPasteCancel">Hủy</button>
             <label class="pasteOpt"><input type="checkbox" id="pasteHdr"> <span data-i18n="ckPasteHdr">Dòng đầu là tiêu đề (bỏ qua)</span></label></div>
           <div id="pasteNotes" class="pasteNotes" hidden></div>
@@ -436,14 +437,22 @@
   </main>
 </div>
 
+<!-- Bản nháp bị bỏ lại từ lần trước (06a-draft.js): hỏi khôi phục, bỏ hay để sau -->
+<div id="draftCard" role="region" aria-labelledby="draftTitle" hidden>
+  <div class="cardH"><span id="draftTitle" data-i18n="draftH">Có bản làm dở chưa lưu</span><button id="draftLater" class="tgl" data-i18n-title="tipDraftLater" title="Để sau">✕</button></div>
+  <div class="hint" data-i18n="draftHint">Lần trước app bị đóng khi chưa lưu vào file. Bản này nằm trong trình duyệt trên máy bạn.</div>
+  <div id="draftRows"></div>
+</div>
 <div id="msg"></div>   <!-- toast: msg() -->
 
 <script src="js/01-consts.js"></script>
 <script src="js/02-i18n.js"></script>
 <script src="js/03-state.js"></script>
+<script src="js/03a-history.js"></script>
 <script src="js/04-model.js"></script>
 <script src="js/05-org-render.js"></script>
 <script src="js/06-export.js"></script>
+<script src="js/06a-draft.js"></script>
 <script src="js/07-vline.js"></script>
 <script src="js/08-flow.js"></script>
 <script src="js/08a-approval.js"></script>

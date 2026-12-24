@@ -45,11 +45,11 @@
   cw.addEventListener('scroll', syncMiniView);
 })();
 
+// Ctrl+Z lùi, Ctrl+Y hoặc Ctrl+Shift+Z tiến (Mac: ⌘). Ô dán Excel và ô lọc (data-own-undo) có chữ không thuộc tài liệu -> để trình duyệt tự undo.
 document.addEventListener('keydown', function(e){
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z'){
-    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.hasAttribute('data-own-undo'))) return;   // ô dán Excel, ô lọc: chữ trong ô không thuộc tài liệu -> trình duyệt tự undo
-    e.preventDefault(); undo();
-  }
+  var k = String(e.key).toLowerCase(), back = k === 'z' && !e.shiftKey, fwd = k === 'y' || (k === 'z' && e.shiftKey);
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !(back || fwd) || (e.target.hasAttribute && e.target.hasAttribute('data-own-undo'))) return;
+  e.preventDefault(); (back ? undo : redo)();
 });
 
 var curTab = 'org';                            // tab đang mở của module Luồng duyệt
@@ -166,6 +166,7 @@ $('fileIn').onchange = function(e){
 $('bCopy').onclick   = copyTable;
 $('bDrawio').onclick = exportDrawio;
 $('bUndo').onclick   = undo;
+$('bRedo').onclick   = redo;
 $('bUnfocus').onclick= clearFocus;
 
 $('bAddFreeRole').onclick = addFreeRole;
@@ -367,10 +368,13 @@ wireCollapse('tglDPage', 'dPageBody', 'dPageSec');
   }, { passive:false });
 })();
 
-window.onbeforeunload = function(){ return dirty ? true : null; };   // dirty đã bao trùm mọi dữ liệu (FC, luật, ngành dọc…), không chỉ box sơ đồ
+window.onbeforeunload = function(){ if (dirty) draftFlush(); return dirty ? true : null; };   // dirty đã bao trùm mọi dữ liệu (FC, luật, ngành dọc…), không chỉ box sơ đồ
+document.addEventListener('visibilitychange', function(){ if (document.hidden) draftFlush(); });
+$('draftLater').onclick = function(){ draftList = []; renderDrafts(); };      // để sau: bản nháp còn nguyên, lần mở app sau hỏi lại
 
 seedRules();
 $('ver').textContent = $('verCorner').textContent = 'version ' + APP_VER;
 applyStatic();
-applyTblCollapsed();
+applyTblCollapsed(); docButtons();
 showModule(moduleFromHash());
+draftOffer();

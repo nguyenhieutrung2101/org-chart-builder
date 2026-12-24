@@ -15,7 +15,7 @@ const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bSav
 const saved = JSON.parse(require_fs().readFileSync(await dl.path(), 'utf8'));
 check('Save writes the current title and clears dirty', saved.roots[0].title === 'Giám đốc' && (await ev(() => dirty)) === false);
 await page.focus('#fC'); await page.keyboard.press('End'); await page.type('#fC', ' Vùng');   // panel vừa vẽ lại: con trỏ ở đầu ô
-const sb = await ev(() => ({ dirty, warn: window.onbeforeunload(), lastSnap: JSON.parse(undoStack[undoStack.length - 1]).roots[0].title, title: nodes.get(rootIds[0]).title }));
+const sb = await ev(() => ({ dirty, warn: window.onbeforeunload(), lastSnap: JSON.parse(undoStack[undoStack.length - 1].ch[0][1]).title, title: nodes.get(rootIds[0]).title }));
 check('REGRESSION (review #1): typing the same field after Save is dirty again, unload warns, undo boundary = saved state', sb.dirty === true && sb.warn === true && sb.lastSnap === 'Giám đốc' && sb.title === 'Giám đốc Vùng', JSON.stringify(sb));
 
 // ---- vẽ theo tab đang mở: 2.000 FC × 50 nhóm, thao tác ở tab Sơ đồ không dựng lại bảng FC / luồng duyệt đang ẩn ----

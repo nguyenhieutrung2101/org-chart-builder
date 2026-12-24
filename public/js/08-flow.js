@@ -8,9 +8,9 @@ var flowViewByFc = false;                     // false = gộp theo nhóm (mặc
 // (tab ẩn đã được mutate() đánh dấu cũ, sẽ vẽ lúc mở)
 var refreshFlowResultSoon = debounce(function(){ if (MOD === 'flow' && curTab === 'flow') renderFlowResult(); }, 150);
 
-function starredNodes(){
+function starredNodes(){                            // theo thứ tự trên cây, nên danh sách chọn không xáo lại sau khi lưu rồi mở, hay sau Undo
   var out = [];
-  nodes.forEach(function(n){ if (n.star) out.push(n); });
+  (function walk(ids){ ids.forEach(function(id){ var n = nodes.get(id); if (n.star) out.push(n); walk(n.children); }); })(rootIds);
   return out;
 }
 function roleById(rid){

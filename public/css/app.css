@@ -62,6 +62,18 @@ button.busy::after{content:"...";display:inline-block;width:0;overflow:hidden;ve
      transform:translate(-50%,240%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:var(--r);
      font-size:13px;font-weight:700;line-height:1.4;transition:transform .35s var(--ease)}
 #msg.show{transform:translate(-50%,0)}
+#bSave{position:relative}
+#bSave.unsaved::after{content:"";position:absolute;right:-5px;top:-5px;width:11px;height:11px;border:2px solid var(--ink);border-radius:50%;background:var(--coral)}   /* chấm: còn thay đổi chưa vào file */
+/* Hỏi khôi phục bản nháp: thẻ nổi góc dưới phải, không xô nội dung bên dưới */
+#draftCard{position:fixed;right:16px;bottom:16px;z-index:25;width:min(430px,calc(100vw - 32px));border:var(--bd);border-radius:var(--r);box-shadow:var(--sh4);
+           background:var(--paper);padding:12px 14px;animation:rise .25s var(--ease)}
+#draftCard[hidden]{display:none}
+[data-mod="landing"] #draftCard{top:16px;bottom:auto}      /* màn hình chọn module: góc dưới là tên module, góc trên trống */
+#draftCard .cardH{margin-bottom:4px} #draftLater{margin-left:auto}
+.draftRow{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:9px;border-top:2px solid var(--line)}
+.draftRow>div{flex:1;min-width:0}
+.draftRow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.draftRow span{display:block;font-size:12px;line-height:1.35;color:var(--muted)}
 
 /* Scrollbar cùng ngôn ngữ thiết kế: máng kem, con trượt vàng viền mực */
 ::-webkit-scrollbar{width:13px;height:13px}

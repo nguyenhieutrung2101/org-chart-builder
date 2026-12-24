@@ -1,11 +1,14 @@
 // Fuzz tầng logic (chạy trong Node, không cần trình duyệt). Dùng qua logic.test.mjs: mỗi seed một worker nên chạy cùng lúc, kết quả vẫn y như chạy lần lượt.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { loadApp, rng } from './_node.mjs';
-const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x);
+// Tài liệu thành chữ để so sánh. Chỉ các bảng luật có thể đổi thứ tự khoá sau Undo, nên chỉ sắp lại ở đó (sắp cả tài liệu thì fuzz chậm gấp mấy lần)
+const sorted = (x) => (x && typeof x === 'object') ? Object.keys(x).sort().map(k => [k, sorted(x[k])]) : x;
+const textOf = (d) => JSON.stringify([{ ...d, ruleGrids: 0, vlineGrids: 0 }, sorted(d.ruleGrids), sorted(d.vlineGrids)]);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-// `steps` thao tác ngẫu nhiên qua API công khai. Sau mỗi bước: bất biến rỗng; thao tác có snapshot thì undo
-// phải về đúng trạng thái trước (kể cả khi stack đã đầy 60: nhận ra snapshot mới qua việc đỉnh stack đổi); rồi khôi phục đúng history;
-// mỗi 25 bước: serialize -> applyState -> serialize idempotent
+// `steps` thao tác ngẫu nhiên qua API công khai. Sau mỗi bước: bất biến rỗng; thao tác thêm bước lịch sử (kể cả khi stack đã đầy: nhận ra qua
+// việc đỉnh stack đổi) thì Undo phải về đúng trạng thái trước, Redo phải về đúng trạng thái sau;
+// mỗi 25 bước: serialize -> applyState -> serialize idempotent;
+// mỗi 250 bước và lúc cuối: lùi hết lịch sử rồi tiến hết, từng bước khớp với bản chụp lúc nó xảy ra, và cờ "chưa lưu" chỉ tắt ở đúng bản đã lưu
 function fuzz(seed, steps){
   const A = loadApp(); const rnd = rng(seed);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
@@ -54,36 +57,49 @@ function fuzz(seed, steps){
     () => A.importPaste(A.q('F' + Math.floor(rnd() * 50)) + '\t' + A.q(word()) + '\t' + A.q(A.fcGroups.length ? pick(A.fcGroups).name : 'Fresh')),
     () => A.docSet('header', () => { A.doc.header = word(); }),
     () => A.mutate(null, () => { A.doc.notes.push({ key: pick(['A', 'B']), text: word() }); }),
+    () => A.redo(),
     () => A.undo()
   ];
-  const undoIdx = ops.length - 1;
-  let bad = '', i = 0;
+  const shots = new Map();                        // bước lịch sử -> [tài liệu ngay trước, ngay sau] nó
+  const state = () => textOf(A.serializeAll()), top = () => A.undoStack[A.undoStack.length - 1], edits = ops.length - 2;   // hai thao tác cuối là Redo, Undo
+  let bad = '', i = 0, walked = 0, savedAt = state(); A.dirty = false;
+  const walk = () => {                                                       // lùi hết rồi tiến hết
+    const end = state(), n = A.undoStack.length, r0 = A.redoStack.length, wrong = (k, want) => state() !== want ? k + ' does not match the snapshot' : A.dirty !== (state() !== savedAt) ? k + ' unsaved flag is ' + A.dirty : '';
+    let err = '';
+    for (let k = n; k && !err; k--){ const s = top(); A.undo(); err = wrong('undo ' + k, shots.get(s)[0]); }
+    for (let k = 1; k <= n && !err; k++){ A.redo(); err = wrong('redo ' + k, shots.get(top())[1]); }
+    walked += n;
+    return err || (state() !== end || A.redoStack.length !== r0 ? 'did not come back to the end' : '');
+  };
   for (; i < steps && !bad; i++){
-    const opIdx = Math.floor(rnd() * ops.length), before = stable(A.serializeAll()), topBefore = A.undoStack[A.undoStack.length - 1];
+    const opIdx = Math.floor(rnd() * ops.length), before = state(), topBefore = top(), lenBefore = A.undoStack.length;
     try { ops[opIdx](); } catch (e) { bad = 'step ' + i + ' op ' + opIdx + ' threw: ' + e.message; break; }
     const inv = A.checkInvariants();
     if (inv.length){ bad = 'step ' + i + ' op ' + opIdx + ' broke invariants: ' + inv.join(', '); break; }
-    const pushed = A.undoStack[A.undoStack.length - 1] !== topBefore;
-    if (opIdx !== undoIdx && pushed){
-      const afterRaw = JSON.stringify(A.serializeAll()), afterStable = stable(A.serializeAll()), keyAfter = A.lastSnapKey, view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
-      const popped = A.undoStack[A.undoStack.length - 1];
+    if (opIdx < edits && top() !== topBefore && A.undoStack.length >= lenBefore){          // thao tác vừa thêm một bước
+      const after = state(), keyAfter = A.lastSnapKey, view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
+      shots.set(top(), [before, after]);
       A.undo();
-      if (stable(A.serializeAll()) !== before){ bad = 'step ' + i + ' op ' + opIdx + ' undo did not restore the previous state'; break; }
-      A.applyState(JSON.parse(afterRaw)); A.undoStack.push(popped); A.lastSnapKey = keyAfter; A.dirty = true;
-      A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
-      if (stable(A.serializeAll()) !== afterStable){ bad = 'step ' + i + ' could not restore the post-op state'; break; }
+      if (state() !== before){ bad = 'step ' + i + ' op ' + opIdx + ' undo did not restore the previous state'; break; }
+      A.redo();
+      if (state() !== after || A.checkInvariants().length){ bad = 'step ' + i + ' op ' + opIdx + ' redo did not restore the next state'; break; }
+      A.lastSnapKey = keyAfter; A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
     }
+    else if (opIdx < edits && top() && top() === topBefore && state() !== before) shots.get(top())[1] = state();          // gõ tiếp vào bước đang có
+    if (rnd() < 0.01){ A.dirty = false; A.lastSnapKey = null; savedAt = state(); }                                              // như vừa Lưu xong
+    if (A.dirty !== (state() !== savedAt)){ bad = 'step ' + i + ' op ' + opIdx + ' unsaved flag is ' + A.dirty; break; }
+    if (i % 250 === 249 || i === steps - 1){ const e = walk(); if (e){ bad = 'step ' + i + ' history walk: ' + e; break; } }
     if (i % 25 === 0){
-      const s1 = stable(A.serializeAll()), view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
+      const s1 = state(), view = { curCig: A.curCig, vsel: A.vsel, sel: A.sel };
       A.applyState(clone(A.serializeAll())); A.curCig = view.curCig; A.vsel = view.vsel; A.sel = view.sel;
-      if (stable(A.serializeAll()) !== s1){ bad = 'step ' + i + ' serialize/apply not idempotent'; break; }
+      if (state() !== s1){ bad = 'step ' + i + ' serialize/apply not idempotent'; break; }
       const S = A.approvalState();                                          // tra luật chỉ đọc, và mọi kết quả đều có chữ giải thích trọn vẹn
       const texts = A.checkList(S).map(x => A.issueView(S, x).text).concat(...[...S.rows.values()].map(row => row.map(r => A.stepText(S, r) + A.whyText(S, r))));
-      if (texts.some(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)) || stable(A.serializeAll()) !== s1){ bad = 'step ' + i + ' rule check: ' + texts.find(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)); break; }
+      if (texts.some(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)) || state() !== s1){ bad = 'step ' + i + ' rule check: ' + texts.find(x => !x || /undefined|\[object|\{\w+\}|\b(ck_|why[A-Z])/.test(x)); break; }
     }
   }
   const noisy = A.toasts.filter(s => /undefined|NaN|\[object/.test(s));
-  return { seed, bad, steps: i, noisy, size: A.nodes.size + 'n/' + A.fcs.length + 'fc/' + A.roleBoxes.length + 'r/' + A.vnodes.size + 'v/' + A.undoStack.length + 'undo' };
+  return { seed, bad, steps: i, walked, noisy, size: A.nodes.size + 'n/' + A.fcs.length + 'fc/' + A.roleBoxes.length + 'r/' + A.vnodes.size + 'v/' + A.undoStack.length + 'undo' };
 }
 // -> Promise của mảng kết quả, theo đúng thứ tự seeds
 export function runFuzz(seeds, steps){

@@ -109,7 +109,7 @@ vi: {
   resCapNote:'Hiện {n} / {total} dòng — gõ từ khoá lọc để thu hẹp; Copy bảng luồng vẫn xuất đủ.',
   msgMutateFail:'Thao tác bị lỗi, đã khôi phục trạng thái trước đó',
   impAmbCode:"'{code}': {n} nhóm trùng mã — bỏ qua dòng", impAmbGrp:"'{name}': {n} nhóm trùng",
-  btnSave:'Lưu JSON', btnOpen:'Mở JSON', btnUndo:'↶ Hoàn tác',
+  btnSave:'Lưu JSON', btnOpen:'Mở JSON', btnUndo:'↶ Hoàn tác', btnRedo:'↷ Làm lại', tipUnsaved:'Có thay đổi chưa lưu vào file', tipUnsavedDraft:'Có thay đổi chưa lưu vào file. Bản nháp được tự lưu trong trình duyệt này.',
   btnRoot:'＋ Box gốc', btnCopy:'Copy bảng', btnDrawio:'Xuất .drawio',
   tipZoomOut:'Thu nhỏ', tipZoomReset:'Về 100%', tipZoomIn:'Phóng to', btnZoomFit:'Vừa màn hình',
   lblHideChart:'Ẩn sơ đồ', lblShowChart:'Hiện sơ đồ', lblHidePanel:'Ẩn panel', lblShowPanel:'Hiện panel',
@@ -165,12 +165,15 @@ vi: {
   cfmDelNode:'Xóa "{name}" cùng {n} box cấp dưới?',
   msgRaised:'Đã nâng {n} box cấp dưới cho khớp cấp mới',
   msgFocusCleared:'Đã bỏ focus (nhánh focus nằm trong vùng vừa thu gọn)',
-  msgNoUndo:'Không còn gì để hoàn tác', msgUndoErr:'Lỗi hoàn tác', msgUndone:'Đã hoàn tác', undoHint:' — Ctrl+Z để hoàn tác',
+  msgNoUndo:'Không còn gì để hoàn tác', msgNoRedo:'Không còn gì để làm lại', msgUndoErr:'Không hoàn tác được — tài liệu giữ nguyên', msgUndone:'Đã hoàn tác', msgRedone:'Đã làm lại', undoHint:' — Ctrl+Z để hoàn tác',
   msgNothingCopy:'Chưa có gì để copy',
   msgCopiedView:'Đã copy theo view hiện tại{hidden} — dán thẳng vào Excel',
   hiddenSuffix:' (đang ẩn {n} box)',
   msgSavedJson:'Đã tải {f}', msgSavedTo:'Đã lưu vào {f}', msgSaveCancel:'Chưa lưu — bạn đã đóng hộp chọn nơi lưu', msgSaveFail:'Chưa lưu được — không ghi được file, hãy thử lưu ở chỗ khác',
-  cfmOpenDirty:'Tài liệu đang làm có thay đổi chưa lưu. Vẫn mở file khác?\n\nNếu mở nhầm, bấm Ctrl+Z ngay sau đó để quay lại tài liệu này.', msgUndoneOpen:'Đã quay lại tài liệu đang làm dở trước khi mở file',
+  cfmOpenDirty:'Tài liệu đang làm có thay đổi chưa lưu. Vẫn mở file khác?\n\nNếu mở nhầm, bấm Ctrl+Z ngay sau đó để quay lại tài liệu này.', msgUndoneOpen:'Đã quay lại tài liệu đang làm dở trước khi mở file', msgRedoneOpen:'Đã mở lại file vừa rồi',
+  draftH:'Có bản làm dở chưa lưu', draftHint:'Lần trước app bị đóng khi chưa lưu vào file. Bản này nằm trong trình duyệt trên máy bạn.', draftInfo:'{n} box · {f} Fund Center · sửa lúc {at}',
+  btnDraftBack:'Khôi phục', btnDraftDrop:'Bỏ', tipDraftLater:'Để sau — lần mở app tới sẽ hỏi lại', cfmDraftDrop:'Bỏ hẳn bản làm dở "{f}"? Không lấy lại được.',
+  msgDraftBack:'Đã khôi phục "{f}" — nhớ bấm Lưu JSON để có file', msgNoDraft:'Trình duyệt này không cho lưu nháp — hãy tự bấm Lưu JSON thường xuyên',
   msgBadJson:'File không phải JSON hợp lệ — giữ nguyên dữ liệu hiện tại',
   msgBadStructWhy:'File lỗi ({why}) — giữ nguyên dữ liệu hiện tại', msgDroppedRefs:'{n} tham chiếu hỏng đã bị bỏ (CBQLNS / nhóm / box vai trò / ô luật / ngành dọc)',
   errBadRoot:'thiếu danh sách roots', errBadNode:'node không phải object', errDupId:'ID trùng {id}',
@@ -350,7 +353,7 @@ en: {
   resCapNote:'Showing {n} of {total} rows — type a filter to narrow down; Copy still exports everything.',
   msgMutateFail:'The change failed and was rolled back',
   impAmbCode:"'{code}': {n} groups share this code — row skipped", impAmbGrp:"'{name}': {n} groups match",
-  btnSave:'Save JSON', btnOpen:'Open JSON', btnUndo:'↶ Undo',
+  btnSave:'Save JSON', btnOpen:'Open JSON', btnUndo:'↶ Undo', btnRedo:'↷ Redo', tipUnsaved:'Changes not saved to a file yet', tipUnsavedDraft:'Changes not saved to a file yet. A draft is kept in this browser.',
   btnRoot:'＋ Root box', btnCopy:'Copy table', btnDrawio:'Export .drawio',
   tipZoomOut:'Zoom out', tipZoomReset:'Reset to 100%', tipZoomIn:'Zoom in', btnZoomFit:'Fit to screen',
   lblHideChart:'Hide chart', lblShowChart:'Show chart', lblHidePanel:'Hide panel', lblShowPanel:'Show panel',
@@ -401,12 +404,15 @@ en: {
   cfmDelNode:'Delete "{name}" and {n} descendant boxes?',
   msgRaised:'Raised {n} descendant boxes to match the new level',
   msgFocusCleared:'Focus cleared (the focused branch is inside the collapsed area)',
-  msgNoUndo:'Nothing to undo', msgUndoErr:'Undo failed', msgUndone:'Undone', undoHint:' — Ctrl+Z to undo',
+  msgNoUndo:'Nothing to undo', msgNoRedo:'Nothing to redo', msgUndoErr:'That step could not be undone — nothing changed', msgUndone:'Undone', msgRedone:'Redone', undoHint:' — Ctrl+Z to undo',
   msgNothingCopy:'Nothing to copy',
   msgCopiedView:'Copied current view{hidden} — paste straight into Excel',
   hiddenSuffix:' ({n} boxes hidden)',
   msgSavedJson:'Downloaded {f}', msgSavedTo:'Saved to {f}', msgSaveCancel:'Not saved — the save dialog was closed', msgSaveFail:'Not saved — the file could not be written, try another place',
-  cfmOpenDirty:'This document has unsaved changes. Open another file anyway?\n\nIf it was a mistake, press Ctrl+Z right after opening to come back to this document.', msgUndoneOpen:'Back to the unsaved document you had before opening the file',
+  cfmOpenDirty:'This document has unsaved changes. Open another file anyway?\n\nIf it was a mistake, press Ctrl+Z right after opening to come back to this document.', msgUndoneOpen:'Back to the unsaved document you had before opening the file', msgRedoneOpen:'The file is open again',
+  draftH:'Unsaved work found', draftHint:'The app was closed last time before this was saved to a file. It is kept in this browser on your computer.', draftInfo:'Boxes: {n} · Fund Centers: {f} · edited {at}',
+  btnDraftBack:'Restore', btnDraftDrop:'Discard', tipDraftLater:'Later — asked again next time the app opens', cfmDraftDrop:'Discard the unsaved work "{f}"? This cannot be undone.',
+  msgDraftBack:'Restored "{f}" — press Save JSON to keep it in a file', msgNoDraft:'This browser does not allow drafts — remember to press Save JSON often',
   msgBadJson:'Not a valid JSON file — current data kept',
   msgBadStructWhy:'Bad file ({why}) — current data kept', msgDroppedRefs:'{n} broken references dropped (BMO / group / role box / rule cell / vertical line)',
   errBadRoot:'roots list missing', errBadNode:'node is not an object', errDupId:'duplicate id {id}',
@@ -502,7 +508,7 @@ function applyStatic(){
   document.title = t('docTitle');
   document.documentElement.lang = LANG;
   ['bLang', 'bLangLanding'].forEach(function(id){ var b = $(id); if (b) b.textContent = LANG === 'vi' ? 'English' : 'Tiếng Việt'; });   // header + góc landing
-  refreshStateLabels();
+  refreshStateLabels(); renderDrafts(); docButtons();
 }
 function setLang(l){
   LANG = l;
