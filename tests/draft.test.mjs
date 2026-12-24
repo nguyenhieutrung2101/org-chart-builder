@@ -8,7 +8,7 @@ const seed = () => { addRoot(); const r = rootIds[0]; mutate(null, () => { const
 
 // Một trình duyệt riêng: tab(hash) mở một tab mới trong đó; recs(p) = các bản nháp đang có; settled(p) = chờ nháp ghi xong
 async function part(name, fn, init){
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
   ctx.setDefaultTimeout(8000);
   await ctx.addInitScript(() => { window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; try { if (!localStorage.getItem('ob_lang')) localStorage.setItem('ob_lang', 'vi'); } catch (_) {} });
   if (init) await ctx.addInitScript(init);

@@ -10,7 +10,7 @@ const R = []; const check = (n, ok, x) => R.push((ok ? 'PASS' : 'FAIL') + '  ' +
 const errors = app.errors;
 // Mỗi phần một context riêng (tiến trình riêng) nên chạy cùng lúc được
 async function part(fn){
-  const ctx = await app.browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const ctx = await app.browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => { localStorage.setItem('ob_lang', 'vi'); window.queryLocalFonts = undefined; window.showSaveFilePicker = undefined; });
   const page = await ctx.newPage(); page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push('pageerror: ' + e.message)); page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });

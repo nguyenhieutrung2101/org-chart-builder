@@ -379,3 +379,9 @@ applyStatic();
 applyTblCollapsed(); docButtons();
 showModule(moduleFromHash());
 draftOffer();
+// Dùng được khi mất mạng: sw.js giữ một bộ của app trên máy này. Bộ đó được lưu lần đầu tiên mở app, và so lại với máy chủ mỗi lần mở sau.
+// Trình duyệt không có service worker hoặc không cho (mở từ file, cửa sổ ẩn danh…) thì app vẫn chạy như thường, chỉ là mất mạng thì không mở lại được.
+window.addEventListener('load', function(){
+  new Promise(function(ok){ ok(navigator.serviceWorker.register('sw.js', { updateViaCache:'none' })); })
+    .then(function(r){ if (r.active) r.active.postMessage('refresh'); }).catch(function(){});
+});

@@ -9,7 +9,7 @@ import { openApp, finish } from './_browser.mjs';
 const REF = 45, KEY = 16, ACT = 50, OPEN = 300;
 const app = await openApp(); const R = [], errors = app.errors;
 async function newPage(){
-  const p = await app.browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const p = await app.browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   if (process.env.SLOW) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW });
   p.on('pageerror', e => errors.push('pageerror: ' + e.message));
   return p;

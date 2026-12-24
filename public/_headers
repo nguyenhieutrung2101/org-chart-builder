@@ -2,6 +2,6 @@
 # Trang chỉ chạy script của chính app và không nối ra ngoài: mã lạ lọt vào từ file JSON hay logo cũng không chạy được, không gửi dữ liệu đi được.
 # style 'unsafe-inline': app đặt style trực tiếp trên phần tử. img data: (logo, icon); blob: (tải file).
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
