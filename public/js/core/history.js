@@ -10,7 +10,8 @@ import { D, W } from './doc.js';
 import { dropCell } from './rules.js';
 
 export function docMap(){
-  var m = new Map(), S = JSON.stringify, page = /** @type {any} */ (D.doc);
+  /** @type {Map<string, string>} */ var m = new Map();
+  var S = JSON.stringify, page = /** @type {any} */ (D.doc);
   /** @type {Record<string, readonly { id: string }[]>} */ var lists = { g:D.fcGroups, f:D.fcs, r:D.roleBoxes, c:D.cigs };
   /** @type {Record<string, Frozen<GridFamily>>} */ var fams = { R:D.ruleGrids, V:D.vlineGrids };
   D.nodes.forEach(function(n, id){ m.set('n/' + id, S(n)); });

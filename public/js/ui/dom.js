@@ -61,8 +61,10 @@ export function put(el, k, v){ v = String(v); if (el.getAttribute(k) !== v) el.s
 // Thứ tự trong DOM = thứ tự keys. Phần tử lạ nằm lẫn trong host không bị đụng tới. Đổi ngôn ngữ thì dựng lại hết. Trả về Map khoá -> { el }.
 /** @template {Element} E @param {KeyedHost} host @param {string[]} keys @param {(k: string) => any} mark @param {(k: string) => E} make @returns {Map<string, { mark: any, el: E }>} */
 export function keyed(host, keys, mark, make){
-  var old = host._kept || new Map(), now = new Map(), els = new Set();
-  /** @param {{ mark: any, el: Element }} o @param {any} m */
+  /** @type {Map<string, { mark: any, el: E }>} */ var old = host._kept || new Map();
+  /** @type {Map<string, { mark: any, el: E }>} */ var now = new Map();
+  /** @type {Set<Node>} */ var els = new Set();
+  /** @param {{ mark: any, el: E }} o @param {any} m */
   function usable(o, m){ return o && o.mark === m && host._lang === LANG && !o.el.classList.contains('gone'); }
   keys.forEach(function(k){
     var m = mark(k), o = old.get(k), el = usable(o, m) ? o.el : make(k);

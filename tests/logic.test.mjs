@@ -344,6 +344,14 @@ const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
   const B = await sample(); B.mutate(null, () => B.mergeFcRows([['F5', 'x', 'Nhóm mới', '']]));
   const s3 = B.mutate(null, () => B.mergeGroupRows([['FCG05', 'Nhóm mới', 'Chi']])), g5 = B.fcGroups.filter(g => g.name === 'Nhóm mới');
   check('A10: a group created from the FC list without a code takes the code when the group list arrives, instead of being created twice', g5.length === 1 && g5[0].code === 'FCG05' && g5[0].cbqlns === 'n6' && s3.updated === 1 && s3.added === 0 && B.fcs.find(f => f.code === 'F5').groupId === g5[0].id, JSON.stringify([s3, g5]));
+  const C = await sample(); C.mutate(null, () => { ['g8', 'g9'].forEach(id => C.fcGroups.push({ id, code: '', name: 'Đôi', cbqlns: null, byCig: false })); });
+  const s4 = C.mutate(null, () => C.mergeGroupRows([['FCG08', 'Đôi', 'Chi']])), g8 = C.fcGroups.filter(g => g.name === 'Đôi').map(g => g.code + ':' + g.cbqlns).join();
+  check('A10: when two groups without a code share that name, neither of them takes the code: it goes to a new group', g8 === ':null,:null,FCG08:n6' && s4.added === 1 && s4.updated === 0, g8 + JSON.stringify(s4));
+}
+{ // danh sách ★ để chọn: Undo đưa box vừa xoá về cuối bảng trong bộ nhớ, thứ tự người dùng thấy không được đổi theo
+  const A = await sample(), stars = () => A.starredNodes().map(n => n.id).join(), a = stars();
+  A.delNode('n4'); A.undo(); const b = stars(); A.moveSib('n5', -1); const c = stars();
+  check('the list of ★ boxes follows the order of the chart, also after a deleted box comes back with Undo', a === 'n2,n4,n5,n6' && b === a && c === 'n2,n5,n4,n6', [a, b, c].join(' | '));
 }
 { // A11 + A12
   const A = await sample(); A.vsel = 'v1';
@@ -376,6 +384,9 @@ const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
   check('REGRESSION B2: closing the save dialog or a failed write leaves the document unsaved and says so', c.dirty && c.toast === A.t('msgSaveCancel') && d.dirty && d.toast === A.t('msgSaveFail') && !c.dl && !d.dl, JSON.stringify([c, d]));
   check('B2: a finished write clears the unsaved flag, names the file, and the next save suggests the same name in the same folder', !ok.dirty && ok.toast.includes('Kế hoạch 2027.json') && okText.roots[0].title === 'sửa ok' && opts[3].suggestedName === 'Kế hoạch 2027.json' && !!opts[3].startIn && opts[0].suggestedName === 'orgchart.json', JSON.stringify([ok, opts.map(o => o.suggestedName)]));
   check('B2: an edit made while the file is being written is still unsaved; when the dialog is not allowed (iframe) the old download path is used', ty.dirty && !fr.dirty && fr.dl === 'Kế hoạch 2027.json', JSON.stringify([ty, fr]));
+  mode = 'ok'; const n0 = opts.length; A.mutate(null, () => { A.nodes.get('n1').title = 'bấm Lưu hai lần'; }); A.downloads.length = 0;
+  await Promise.all([A.saveJSON(), A.saveJSON()]); const twice = opts.length - n0; await A.saveJSON();
+  check('B2: pressing Save again while the dialog is still open does nothing; once the file is written it works as usual', twice === 1 && opts.length - n0 === 2 && !A.downloads.length && !A.dirty, JSON.stringify([twice, opts.length - n0, A.downloads]));
 }
 { // B4: Undo giữ chỗ đứng; gõ cách nhau lâu là hai bước
   const A = await sample(), clock = Date.now; let now = 1e6; Date.now = () => now;
@@ -409,6 +420,12 @@ const lastToast = (A) => A.toasts[A.toasts.length - 1] || '';
   check('REGRESSION D10: names inherited from Object (constructor, __proto__) in a file never pass as a paper size, font or language', bad.page === def.page && bad.font === def.font && bad.lang === def.lang && Array.isArray(A.PAGE_MM[bad.page]), JSON.stringify([bad.page, bad.font, bad.lang]));
   A.doc.lang = 'vi'; A.setLang('en'); const kept = A.doc.lang, again = clone(A.serializeAll()).doc.lang; const B = await loadApp(); B.setLang('vi');
   check('REGRESSION C9: the language of the printed labels belongs to the document: it survives another user switching the app language and goes into the file; an empty document follows the app', kept === 'vi' && again === 'vi' && B.doc.lang === 'vi', JSON.stringify([kept, again, B.doc.lang]));
+  const G = await loadApp(); G.setLang('vi'); G.addRoot(); G.undo(); G.setLang('en'); G.addRoot(); const swept = stepOf(G, 'd/lang'); G.undo();
+  check('REGRESSION: switching the language of a blank document is no part of the next undo step: Undo leaves the printed labels in the new language', !swept && G.doc.lang === 'en', JSON.stringify([swept, G.doc.lang]));
+  const M = await sample(); M.mod = 'doc'; M.setLang('vi');
+  check('in the layout module, switching the language says that the printed labels keep the language of the document', M.doc.lang === 'en' && lastToast(M) === M.t('msgDocLang'), lastToast(M));
+  const n0 = M.undoStack.length; M.docSet('show.legend', false); M.docSet('show.notes', false); const one = M.undoStack.length - n0; M.docSet('header', 'X'); const two = M.undoStack.length - n0; M.undo(); M.undo();
+  check('ticking several "Show on the page" boxes in a row is one undo step, the title is another', one === 1 && two === 2 && M.doc.header === '' && M.doc.show.legend && M.doc.show.notes, JSON.stringify([one, two, M.doc.show]));
 }
 { // C1: đường nối không bao giờ đi xuyên box, box không đè nhau
   const A = await loadApp(), rnd = rng(5), EPS = 0.3; let cut = 0, over = 0, trees = 3000;

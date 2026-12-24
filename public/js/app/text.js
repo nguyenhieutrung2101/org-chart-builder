@@ -137,7 +137,7 @@ export function flowBlocks(S){
     });
     return blocks;
   }
-  var codes = new Map();                          // gom mã FC theo nhóm 1 lượt, thay vì lọc lại cho mỗi nhóm
+  /** @type {Map<string, string[]>} */ var codes = new Map();      // gom mã FC theo nhóm 1 lượt, thay vì lọc lại cho mỗi nhóm
   S.fcs.forEach(function(f){ if (f.groupId){ if (!codes.has(f.groupId)) codes.set(f.groupId, []); codes.get(f.groupId).push(f.code || t('noCode')); } });
   S.groups.forEach(function(g){
     var n = bmoOf(S, g);
@@ -205,7 +205,7 @@ export function flowTsv(){
 
 /* ---------- câu báo ---------- */
 // Lỗi của dữ liệu đưa vào (DataError ở core/file.js) -> câu nêu lỗi gì, ở đâu
-/** @param {any} e */
+/** @param {any} e @returns {string} */
 export function errText(e){
   if (!(e instanceof DataError)) return e.message;
   var a = Object.assign({}, e.args);

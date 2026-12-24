@@ -252,7 +252,8 @@ export function buildDocSvg(forExport, font){
   }
   /** @type {Area[]} */ var items = [];                    // hình chữ nhật (mm sơ đồ) của box + badge và của từng đoạn đường kẻ
   var minX = Infinity, maxX = -Infinity;
-  var lines = new Map(), arrows = new Map();               // box cha -> nét vẽ các đường nối tới con của nó
+  /** @type {Map<string, string>} */ var lines = new Map();         // box cha -> nét vẽ các đường nối tới con của nó
+  /** @type {Map<string, string>} */ var arrows = new Map();        // và các mũi tên ở đầu những đường đó
   ids.forEach(function(id){
     var p = pos.get(id), n = D.nodes.get(id), d = '', a = '';
     var l = p.x - (n.children.some(function(c){ return D.nodes.get(c).stack; }) ? DBOX.sx : 0), r = p.x + p.w;
@@ -270,7 +271,8 @@ export function buildDocSvg(forExport, font){
   });
   var maxY = (L.maxRow + 1) * PITCH - DBOX.gy;
   // cụm mô tả chức năng: một khối dưới mỗi box có mô tả, cùng độ cao, thẳng cột với box
-  var descTop = maxY + 8, descH = 0, wraps = new Map();
+  var descTop = maxY + 8, descH = 0;
+  /** @type {PageDom['wraps']} */ var wraps = new Map();
   if (D.doc.show.desc) ids.forEach(function(id){
     var text = D.nodes.get(id).desc, k = fam + '\n' + text, old = pg.wraps.get(id);
     if (!text || !text.trim()) return;

@@ -5,7 +5,8 @@ import { BH, BW, GX, PAD } from './schema.js';
 
 export const VGY = 64;
 export function vlayout(){
-  var pos = new Map(), x = PAD;
+  /** @type {ChartLayout['pos']} */ var pos = new Map();
+  var x = PAD;
   /** @param {string} id @param {number} depth @returns {number} */
   function walk(id, depth){
     var n = D.vnodes.get(id);

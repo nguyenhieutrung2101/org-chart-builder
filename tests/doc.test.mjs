@@ -257,7 +257,7 @@ await ev(() => dZoomTo(1));
 const wrapBox = await page.locator('#docWrap').boundingBox();
 await page.mouse.move(wrapBox.x + 300, wrapBox.y + 300);
 await page.mouse.wheel(0, -300);
-await page.waitForTimeout(500);
+await page.waitForFunction(() => dzoom > 1 && dzoomAnim === null).catch(() => {});        // chờ chạy xong, không chờ một khoảng cố định: máy bận thì hình chạy chậm
 const z1 = await ev(() => ({ z: dzoom, anim: dzoomAnim }));
 check('wheel zooms smoothly to the target', z1.z > 1.5 && z1.anim === null, JSON.stringify(z1));
 const before = await ev(() => ({ sl: document.getElementById('docWrap').scrollLeft, st: document.getElementById('docWrap').scrollTop }));
@@ -315,6 +315,10 @@ check('local family missing a style (or API denied) -> Liberation fallback with 
 await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'bad', blob: async () => new Blob([new Uint8Array(64)]) })); fontCache.local = {}; }, fake);
 const [dl4] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]);
 check('local font that is not TrueType (OTF/TTC/garbage) -> Liberation fallback, no jsPDF errors', /LiberationSerif/.test(fs.readFileSync(await dl4.path()).toString('latin1')) && errors.length === 0);
+// mở đầu đúng kiểu TrueType nhưng bên trong hỏng: tới lúc đăng ký font trình duyệt mới biết
+await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'broken', blob: async () => { const b = new Uint8Array(64); b[1] = 1; return new Blob([b]); } })); fontCache.local = {}; }, fake);
+const [dl5] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]).catch(() => [null]);
+check('local font file that looks right but cannot be read -> the PDF is made once more with Liberation, and the toast says so', !!dl5 && /LiberationSerif/.test(fs.readFileSync(await dl5.path()).toString('latin1')) && (await ev(() => document.getElementById('msg').textContent)) === (await ev(() => tf('msgPdfDoneSubst', { f: 'Times New Roman' }))));
 check('no page/console errors', errors.length === 0, errors.join(' | '));
 await close();
 finish(R);

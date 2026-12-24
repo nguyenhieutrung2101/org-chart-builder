@@ -46,7 +46,7 @@ function adoptCode(byCode, byName, name, code){
 export function mergeGroupRows(rows){
   var st = { added:0, updated:0, notes:/** @type {PasteNote[]} */ ([]) };
   var starByPerson = multiIndex(starredNodes(), function(n){ return n.person; });
-  var byCode = multiIndex(D.fcGroups, function(g){ return g.code; }), byName = multiIndex(D.fcGroups, function(g){ return g.name; });
+  var byCode = multiIndex(W.fcGroups, function(g){ return g.code; }), byName = multiIndex(W.fcGroups, function(g){ return g.name; });
   rows.forEach(function(c){
     var code = c[0] || '', name = c[1] || '', person = c[2] || '';
     if (!code && !name) return;
@@ -77,9 +77,9 @@ export function mergeGroupRows(rows){
 /** @param {string[][]} rows */
 export function mergeFcRows(rows){
   var st = { added:0, updated:0, moved:0, groups:0, notes:/** @type {PasteNote[]} */ ([]) };
-  var byCode = multiIndex(D.fcGroups, function(g){ return g.code; }), byName = multiIndex(D.fcGroups, function(g){ return g.name; });
-  var fcByCode = multiIndex(D.fcs, function(f){ return f.code; }), fcNames = new Set(D.fcs.map(function(f){ return normKey(f.name); }));
-  var pasted = new Map();                                    // mã FC -> nhóm đã ghi trong chính lần dán này
+  var byCode = multiIndex(W.fcGroups, function(g){ return g.code; }), byName = multiIndex(W.fcGroups, function(g){ return g.name; });
+  var fcByCode = multiIndex(W.fcs, function(f){ return f.code; }), fcNames = new Set(D.fcs.map(function(f){ return normKey(f.name); }));
+  /** @type {Map<string, string | null>} */ var pasted = new Map();      // mã FC -> nhóm đã ghi trong chính lần dán này
   /** @param {string} name @param {string} code */
   function addGroup(name, code){
     var g = newGroup(code, name || code); st.groups++;
@@ -99,7 +99,7 @@ export function mergeFcRows(rows){
     if (!code && !name) return;
     var ex = key ? fcByCode.get(key) || [] : [];
     if (ex.length > 1){ st.notes.push({ kind:'impAmbFc', code:code, n:ex.length }); return; }
-    var f = ex[0], g = findGroup(gName, gCode), amb = typeof g === 'number' ? g : 0, gid = g && !amb ? g.id : null;
+    var f = ex[0], hit = findGroup(gName, gCode), amb = typeof hit === 'number' ? hit : 0, gid = hit && typeof hit !== 'number' ? hit.id : null;
     if (amb) st.notes.push({ kind:'impAmbGrp', name:gCode || gName, n:amb, kept: f && f.groupId || null });
     if (f){
       if (gid && pasted.get(key) && pasted.get(key) !== gid) st.notes.push({ kind:'impTwiceFc', code:code, a:pasted.get(key), b:gid });

@@ -106,6 +106,11 @@ interface Port {
 interface Draft { id: string; at: number; name: string; old: boolean; mod: View['mod']; tab: View['tab']; boxes: number; fcs: number; txt: string }
 interface FlowBlock { key: string; g: Frozen<FcGroup> | null; cig: string; head: string; rows?: [cls: string, text: string][][] }     // một khối của bảng kết quả
 
+// Map hay Set tạo ra mà không ghi nó chứa gì thì TypeScript coi là "gì cũng được", và mọi thứ lấy ra từ đó thoát khỏi phép kiểm. Hai dòng này đổi
+// thành "không rõ là gì": chưa ghi thì lấy ra không dùng được
+interface MapConstructor { new <K = unknown, E = unknown>(): Map<K, E> }
+interface SetConstructor { new <T = unknown>(): Set<T> }
+
 /* ---------- lớp nền ---------- */
 type TextKey = keyof (typeof import('./public/js/platform/strings.js'))['STR']['vi'];     // tên một câu trong từ điển: gõ sai tên là `npm run check` báo
 interface PdfFont { file: string; style: string; buf: ArrayBuffer; b64: string }

@@ -20,7 +20,11 @@ export function rowPitch(){ return DBOX.h + DBOX.gy; }
 /** @param {{ id: string, shift: number } | null} [drag] @returns {PageLayout} */
 export function docLayout(drag){
   var bw = DBOX.w, bh = DBOX.h, PITCH = rowPitch();
-  var meas = new Map(), pos = new Map(), row = new Map(), rowBase = new Map();
+  /** @typedef {{ w: number, bx: number, colsX?: number, groupW?: number }} Span */
+  /** @type {Map<string, Span>} */ var meas = new Map();
+  /** @type {PageLayout['pos']} */ var pos = new Map();
+  /** @type {Map<string, number>} */ var row = new Map();
+  /** @type {PageLayout['rowBase']} */ var rowBase = new Map();
   /** @param {string} id */
   function kids(id){
     var n = D.nodes.get(id);
@@ -38,7 +42,7 @@ export function docLayout(drag){
     k.stacked.forEach(function(c){ var b = assignRows(c, next); bottom = Math.max(bottom, b); next = b + 1; });
     return bottom;
   }
-  /** @param {string} id @returns {{ w: number, bx: number, colsX?: number, groupW?: number }} */
+  /** @param {string} id @returns {Span} */
   function measure(id){
     if (meas.has(id)) return meas.get(id);
     var k = kids(id), m;

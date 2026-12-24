@@ -98,7 +98,7 @@ export function readDoc(d, lang){
   /** @type {Doc['nodes']} */ var tN = new Map();
   /** @type {string[]} */ var tRoots = [];
   /** @type {string | null} */ var tFocus = null;
-  var seenN = new Set();
+  /** @type {Set<string>} */ var seenN = new Set();
   /** @param {any} o @param {string | null} parentId @returns {string} */
   function mk(o, parentId){
     if (!o || typeof o !== 'object') throw new DataError('errBadNode');
@@ -128,7 +128,7 @@ export function readDoc(d, lang){
   d.roots.forEach(/** @param {any} rt */ function(rt){ tRoots.push(mk(rt, null)); });
 
   /** @type {Cig[]} */ var tCig = [];
-  var seenC = new Set();
+  /** @type {Set<string>} */ var seenC = new Set();
   list(d.cigs).forEach(function(c){
     if (!c || typeof c !== 'object') return;
     tCig.push({ id: idIn(c, 'c', seenC), code:String(c.code||''), name:String(c.name||'') });
@@ -138,7 +138,8 @@ export function readDoc(d, lang){
 
   /** @type {FcGroup[]} */ var tG = [];
   /** @type {Fc[]} */ var tF = [];
-  var seenG = new Set(), seenF = new Set();
+  /** @type {Set<string>} */ var seenG = new Set();
+  /** @type {Set<string>} */ var seenF = new Set();
   list(d.fcGroups).forEach(function(g){
     if (!g || typeof g !== 'object') return;
     var cbOk = g.cbqlns && tN.has(g.cbqlns);
@@ -157,7 +158,8 @@ export function readDoc(d, lang){
   tF.forEach(function(f){ if (!f.id) f.id = 'f' + (++maxF); });
   // Box vai trò + ma trận luật; file bản cũ (chưa có roleBoxes) -> dựng bộ mặc định, giữ tên từ finance cũ
   /** @type {RoleBox[]} */ var tRB = [];
-  var seenR = new Set(), oldSelf = new Set();      // oldSelf: box có tick "tự PD" kiểu cũ (áp cho mọi ô có box đó)
+  /** @type {Set<string>} */ var seenR = new Set();
+  /** @type {Set<string>} */ var oldSelf = new Set();      // box có tick "tự PD" kiểu cũ (áp cho mọi ô có box đó)
   list(d.roleBoxes).forEach(function(rb){
     if (!rb || typeof rb !== 'object') return;
     var id = idIn(rb, 'r', seenR);
@@ -228,7 +230,8 @@ export function readDoc(d, lang){
   function genV(){ do { maxV++; } while (usedV.has('v'+maxV)); return 'v'+maxV; }
   /** @type {Doc['vnodes']} */ var tVN = new Map();
   /** @type {string[]} */ var tVRoots = [];
-  var seenV = new Set(), usedOrg = new Map();   // orgId -> nhãn cấp trên đã nhận nó
+  /** @type {Set<string>} */ var seenV = new Set();
+  /** @type {Map<string, string>} */ var usedOrg = new Map();      // orgId -> nhãn cấp trên đã nhận nó
   /** @param {string | null} pid */
   function vlabel(pid){ var p = pid ? tVN.get(pid) : null; return p ? (p.title || p.dept || p.person || p.id) : ''; }     // '' = đứng ở gốc
   /** @param {any} o @param {string | null} parentId @returns {string | null} */

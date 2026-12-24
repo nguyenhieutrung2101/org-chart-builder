@@ -131,6 +131,10 @@ const small = part(async (page, ev) => {
     const cell = () => { const td = [...document.querySelectorAll('#flowResult td')].find(x => x.textContent === 'Kế toán trưởng'); td.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return td; };
     const a = cell(), t1 = a.title; mutate(null, () => { ruleGrids['']['Xanh'] = { 'TĐ1': { VH: 'r1' } }; }, renderFlowResult); const b = cell(); return { same: a === b, t1, t2: b.title }; });
   check('a cell that keeps its approver but gets them from another rule explains the new rule, not the old one', why.same && why.t1 !== why.t2 && why.t2.length > 10, JSON.stringify(why));
+  // số box đang ẩn dưới một box thu gọn đổi được từ trang in, mà không đụng gì tới chính box đó
+  const hid = await ev(() => { showTab('org'); const id = nodes.get(rootIds[0]).children[1]; toggleCollapse(id); const n = () => +document.querySelector('.node[data-id="' + id + '"] .hid').textContent, a = n();
+    showModule('doc'); addChild(nodes.get(id).children[0]); showModule('flow'); return [a, n(), subCount(id) - 1]; });
+  check('the number on a collapsed box follows what is hidden under it, also when that changes on the print page', hid[0] > 1 && hid[1] === hid[0] + 1 && hid[1] === hid[2], hid.join());
 });
 // Vẽ chỉ được đọc tài liệu: đang xem c2, một CIG có thật nhưng chưa có luật riêng ở chế độ nào
 const pure = part(async (page, ev) => {

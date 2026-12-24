@@ -9,7 +9,8 @@ export const WIN = { min:200, spare:16 };      // dài hơn thế mới dựng t
 export function winTable(tbId, o){
   /** @type {readonly T[]} */ var list = [];
   /** @type {Map<string, { el: any }>} */ var kept = new Map();      // khoá -> dòng đang có trên trang (Row), hoặc hàng trống
-  var tb = $(tbId), sc = tb.closest('.scrollTbl'), index = new Map(), rowH = 0, from = 0, to = 0, gapNo = 0;
+  var tb = $(tbId), sc = tb.closest('.scrollTbl'), rowH = 0, from = 0, to = 0, gapNo = 0;
+  /** @type {Map<string, number>} */ var index = new Map();      // id -> dòng thứ mấy
   /** @param {number} i */
   function top(i){ return kept.get(list[i].id).el.getBoundingClientRect().top; }
   function headH(){ return tb.offsetTop; }                                                    // hàng tiêu đề dính ở trên, chiếm chỗ của vùng nhìn
@@ -21,7 +22,8 @@ export function winTable(tbId, o){
     var n = list.length, a = Math.max(0, s[0] - WIN.spare), b = Math.min(n, s[1] + WIN.spare);
     var held = document.activeElement, tr = held && tb.contains(held) ? held.closest('tr') : null, p = tr ? index.get(tr.dataset[o.attr]) : null;
     /** @type {string[]} */ var keys = [];
-    var gaps = new Map(), at = 0;
+    /** @type {Map<string, number>} */ var gaps = new Map();      // hàng trống -> thay cho bao nhiêu dòng
+    var at = 0;
     // Hàng trống thay cho các dòng at … i-1. Lần nào cũng dựng mới: dùng lại thì nó có thể phải nhảy qua dòng đang giữ con trỏ, mà dòng bị dời là mất con trỏ
     /** @param {number} i */
     function upTo(i){ if (i > at){ var k = ' ' + (gapNo++); gaps.set(k, i - at); keys.push(k); } at = i; }

@@ -29,6 +29,7 @@ export function holdDraft(id){                           // giữ khoá chừng 
 }
 /** @param {string} id */
 export function freeDraft(id){ if (held[id]) held[id](); delete held[id]; }
+/** @returns {Promise<Set<string>>} */
 export function heldDrafts(){                            // -> Promise<Set tên khoá> của mọi tab đang mở
   return navigator.locks ? navigator.locks.query().then(function(r){ return new Set(r.held.map(function(l){ return l.name; })); }) : Promise.resolve(new Set());
 }

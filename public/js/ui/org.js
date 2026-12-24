@@ -58,7 +58,7 @@ export function renderCanvas(L){
   put(svg, 'width', worldW); put(svg, 'height', worldH);
   applyZoomView();                                  // sizer = world×zoom + scale(zoom)
 
-  var line = new Map();                             // box con -> đường nối từ cấp trên xuống nó
+  /** @type {Map<string, string>} */ var line = new Map();      // box con -> đường nối từ cấp trên xuống nó
   L.vis.forEach(function(id){
     var a = L.pos.get(id), x1 = a.x + BW/2, y1 = a.y + BH;
     D.nodes.get(id).children.forEach(function(c){

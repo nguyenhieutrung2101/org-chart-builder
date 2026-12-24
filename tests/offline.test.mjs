@@ -83,6 +83,12 @@ part('cut off at the first script', async ({ S, page, url, ready, build }) => { 
   await page.reload().catch(() => {}); await page.waitForFunction((n) => document.readyState === 'complete' && (window.__builds || []).length === n, N, { timeout: 5000 }).catch(() => {}); const one = await build().catch(e => e.message.split('\n')[0]);
   check('the same when the very first script is the one that is lost', one === 'v1 x' + N && S.opened === 1 && page.url().endsWith('#flow'), one + ', ' + S.opened + ' time(s), ' + page.url());
 }),
+part('shorter list', async ({ S, page, url, ready }) => {                                      // bản cũ có một file mà bản mới đã bỏ
+  const OLD = 'fonts/LICENSE-liberation', has = () => page.evaluate(() => caches.open('orgbuilder').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname.slice(1)))); S.sw = (x) => x.replace("'./',", "'./', '" + OLD + "',");
+  await page.goto(url + '#flow'); await ready(); const before = await has(); S.sw = null; await page.reload(); let after = before;
+  for (let i = 0; i < 80 && after.includes(OLD); i++){ await page.waitForTimeout(50); after = await has(); }
+  check('a file that a newer version no longer has leaves the stored copy', before.length === FILES.length + 1 && before.includes(OLD) && after.length === FILES.length && !after.includes(OLD), before.length + ' then ' + after.length);
+}),
 part('slow server', async ({ S, page, url, ready, build }) => {
   await page.goto(url + '#flow'); await ready(); S.build = 'v2'; S.slow = 20000;
   const s = Date.now(); await page.reload(); const ms = Date.now() - s, b = await build();

@@ -92,7 +92,7 @@ function signerKey(S, by){
    · same (flow, col, cig, cols, by) · cigHidden (cigs) · dupFc / dupGrp (dups). groups / fcs = các dòng dữ liệu liên quan. */
 /** @param {ApprovalState} S */
 export function ruleIssues(S){
-  var by = new Map();
+  /** @type {Map<string, RuleIssue>} */ var by = new Map();
   /** @type {RuleIssue[]} */ var out = [];
   /** @param {string} key @param {Frozen<FcGroup>} g @param {RuleIssue} x0 */
   function add(key, g, x0){                    // cùng key = cùng một chỗ phải sửa: chỉ thêm nhóm liên quan
@@ -102,7 +102,7 @@ export function ruleIssues(S){
     return x;
   }
   eachFlowRow(S, function(g, cig, flow, row){
-    var seen = new Map();
+    /** @type {Map<string, { by: Signer, cols: Step[], src?: string, col?: Step }>} */ var seen = new Map();
     row.forEach(function(r, i){
       var col = COLS[i];
       if (r.st === 'noBmo' || r.st === 'noVline') add(r.st, g, { kind:r.st, bad:true });
@@ -153,7 +153,7 @@ export function missingByCell(S, cig){
 // Liệt kê các ô có thêm người duyệt vì nghĩa mới, để người mở file cũ biết mà xem lại.
 /** @param {ApprovalState} S */
 export function restGains(S){
-  var by = new Map();
+  /** @type {Map<string, RuleIssue>} */ var by = new Map();
   eachFlowRow(S, function(g, cig, flow, row){
     row.forEach(function(r, i){
       if (r.scope !== 'REST' || r.br === 'REST' || r.st !== 'ok') return;

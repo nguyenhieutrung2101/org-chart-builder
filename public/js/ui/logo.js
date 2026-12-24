@@ -54,7 +54,8 @@ export function logoImage(logo, forExport, box){
 // thứ tự ưu tiên; thứ không in được hoặc trỏ ra ngoài file (script, sự kiện, foreignObject, ảnh / use bên ngoài) bị bỏ.
 /** @param {SVGElement} src */
 function flattenLogo(src){
-  var root = /** @type {SVGElement} */ (src.cloneNode(true)), css = '', best = new Map();
+  var root = /** @type {SVGElement} */ (src.cloneNode(true)), css = '';
+  /** @type {Map<Element, Record<string, { w: number, v: string }>>} */ var best = new Map();
   /** @param {string} q */
   function all(q){ return Array.from(root.querySelectorAll(q)); }
   /** @param {Element} el */

@@ -53,7 +53,7 @@ export function visibleSet(){
       D.nodes.get(id).children.forEach(sub);
     })(D.focusId);
   }
-  var vis = new Set();
+  /** @type {Set<string>} */ var vis = new Set();
   /** @param {string} id */
   function walk(id){
     if (allow && !allow.has(id)) return;
@@ -69,7 +69,9 @@ export function visibleSet(){
 /** @returns {ChartLayout} */
 export function layout(){
   var vis = visibleSet();
-  var rank = new Map(), layer = new Map(), codes = new Set();
+  /** @type {Map<string, number>} */ var rank = new Map();
+  /** @type {Map<string, number>} */ var layer = new Map();
+  /** @type {Set<number>} */ var codes = new Set();
 
   /** @param {string} id */
   function pass1(id){
@@ -86,9 +88,11 @@ export function layout(){
 
   var keys = Array.from(codes).sort(function(a,b){ return a-b; })
     .map(function(c){ return {r: Math.floor(c/1000), k: c%1000, code: c}; });
-  var rowOf = new Map(); keys.forEach(function(kk,i){ rowOf.set(kk.code, i); });
+  /** @type {Map<number, number>} */ var rowOf = new Map(); keys.forEach(function(kk,i){ rowOf.set(kk.code, i); });
 
-  var row = new Map(), X = new Map(), next = 0;
+  /** @type {ChartLayout['row']} */ var row = new Map();
+  /** @type {Map<string, number>} */ var X = new Map();
+  var next = 0;
   /** @param {string} id @returns {number} */
   function pass2(id){
     var n = D.nodes.get(id);
@@ -108,7 +112,7 @@ export function layout(){
     pass2(r);
   });
 
-  var pos = new Map();
+  /** @type {ChartLayout['pos']} */ var pos = new Map();
   vis.forEach(function(id){
     pos.set(id, { x: PAD + X.get(id)*(BW+GX),
                   y: PAD + row.get(id)*(BH+GY) });

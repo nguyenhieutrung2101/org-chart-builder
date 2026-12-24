@@ -1,5 +1,6 @@
-// Không chạy, chỉ để tsc đọc (`npm run check`). Câu nào dưới đây cũng cố ý sửa tài liệu qua bản chỉ đọc D, nên câu nào cũng phải là lỗi kiểu. Câu nào
-// thôi báo lỗi thì tsc báo ngược lại ở đúng dòng @ts-expect-error của nó: kiểu của D (core/doc.js) hoặc Frozen (types.d.ts) vừa bị nới lỏng.
+// Không chạy, chỉ để tsc đọc (`npm run check`). Câu nào dưới đây cũng cố ý sai, nên câu nào cũng phải là lỗi kiểu: sửa tài liệu qua bản chỉ đọc D, hoặc
+// lấy đồ ra từ một Map chưa ghi chứa gì. Câu nào thôi báo lỗi thì tsc báo ngược lại ở đúng dòng @ts-expect-error của nó: kiểu của D (core/doc.js),
+// Frozen hoặc MapConstructor (types.d.ts) vừa bị nới lỏng.
 import { D } from '../public/js/core/doc.js';
 import { dropCell } from '../public/js/core/rules.js';
 
@@ -24,4 +25,6 @@ export function everyLineHereMustBeAnError(id, rename, clear){
   // @ts-expect-error  sửa qua một biến khai là ghi được
   /** @type {FcGroup} */ var g = D.fcGroups[0];
   g.name = 'x';
+  // @ts-expect-error  dùng thứ lấy ra từ một Map chưa ghi chứa gì
+  new Map().get('a').b = 1;
 }

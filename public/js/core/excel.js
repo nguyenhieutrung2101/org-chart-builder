@@ -4,7 +4,7 @@ import { DataError } from './file.js';
 /* ---------- ghi ra ---------- */
 // Ô TSV cho Excel: quote ô có tab / xuống dòng / ngoặc kép; ô bắt đầu bằng = + - @ thêm dấu ' để Excel
 // hiểu là text thay vì công thức (chặn formula injection; "-abc" cũng khỏi thành #NAME?). Dùng cho MỌI đường copy.
-/** @param {any} s */
+/** @param {any} s @returns {string} */
 export function q(s){
   s = String(s == null ? '' : s);
   if (/^\s*[=+\-@]/.test(s)) s = "'" + s;
@@ -64,7 +64,7 @@ export function normKey(v){ return String(v == null ? '' : v).normalize('NFC').r
 // Map chứ không phải object: tên "constructor" / "__proto__" từ Excel không được đụng thuộc tính kế thừa.
 /** @template T @param {readonly T[]} list @param {(x: T) => any} keyFn */
 export function multiIndex(list, keyFn){
-  var m = new Map();
+  /** @type {Map<string, T[]>} */ var m = new Map();
   list.forEach(function(x){ var k = normKey(keyFn(x)); if (k){ if (!m.has(k)) m.set(k, []); m.get(k).push(x); } });
   return m;
 }

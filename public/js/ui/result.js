@@ -32,7 +32,8 @@ export function renderFlowResult(animate){
     return;
   }
   var order = RESULT_ORDER, qy = normKey(raw), blocks = flowBlocks(S).filter(function(b){ return !qy || normKey(b.head).indexOf(qy) >= 0; });
-  var shown = blocks.slice(0, Math.max(1, Math.floor(RES_ROW_CAP / order.length))), at = new Map();
+  var shown = blocks.slice(0, Math.max(1, Math.floor(RES_ROW_CAP / order.length)));
+  /** @type {Map<string, number>} */ var at = new Map();      // khối -> thứ tự
   /** @type {string[][]} */ var tail = [];             // dòng nhắc cuối bảng: [id, chữ]
   resView = { S:S, blocks:shown };
   shown.forEach(function(b, i){
@@ -55,7 +56,7 @@ export function renderFlowResult(animate){
     return k === ' tail' ? resTail(tail, head.length) : resBlock(shown[at.get(k)]);
   }).forEach(function(x, k){
     if (!at.has(k)) return;
-    var i = x.el.dataset.blk = at.get(k), ri = i * order.length;
+    var i = at.get(k), ri = i * order.length; x.el.dataset.blk = String(i);
     if (animate && ri < 30) Array.from(x.el.children).slice(0, 30 - ri).forEach(function(tr, j){ tr.className = 'rise'; tr.style.animationDelay = (ri + j) * 20 + 'ms'; });
   });
 }

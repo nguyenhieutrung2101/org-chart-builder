@@ -51,6 +51,12 @@ part('Nhiều tab', async ({ tab, recs, settled, card }) => {
   check('Discard asks first and removes that one only; ✕ just closes the card, the draft is offered again next time', said && one.rows.length === 1 && !later.shown && stay === 1 && (await card(e)).rows.length === 1, JSON.stringify([said, one, later, stay]));
 }),
 
+part('Nhiều bản bị bỏ lại', async ({ tab, recs, card }) => {
+  const a = await tab(); await a.evaluate(async () => { for (let i = 1; i <= 12; i++) await draftStore('readwrite', st => st.put({ id: 'cu' + i, at: i * 60000, name: 'cũ ' + i + '.json', old: false, mod: 'flow', tab: 'org', boxes: 0, fcs: 0, txt: '{"v":12,"roots":[]}' })); }); await a.close();
+  const b = await tab(), rows = (await card(b)).rows.map(x => x.split(' | ')[0]); await b.waitForFunction(() => draftStore('readonly', st => st.getAll()).then(l => l.length < 12)).catch(() => {}); const left = (await recs(b)).map(r => r.id);
+  check('of many drafts left behind only the 10 latest are offered, and the older ones are cleared away', rows.length === 10 && rows[0] === 'cũ 12.json' && rows[9] === 'cũ 3.json' && left.length === 10 && !left.includes('cu1') && !left.includes('cu2'), JSON.stringify([rows, left]));
+}),
+
 part('Hết thay đổi thì hết nháp', async ({ tab, recs, settled, card }) => {
   const a = await tab(); await a.evaluate(seed); await settled(a); const n1 = (await recs(a)).length;
   await a.keyboard.press('Control+z'); await a.keyboard.press('Control+z'); await settled(a); const n2 = (await recs(a)).length, st = await a.evaluate(() => ({ dirty, n: nodes.size, undo: document.getElementById('bUndo').disabled, redo: document.getElementById('bRedo').disabled }));
