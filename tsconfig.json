@@ -1,0 +1,14 @@
+{
+  // So kiểu cho mã JavaScript trong public/js: `npm run check`, và CI chạy ở mọi PR. Chỉ so, không dịch ra file nào: trình duyệt chạy thẳng public/js.
+  // Hình dạng của dữ liệu khai ở types.d.ts, từng hàm khai bằng chú thích @param / @returns ngay trên nó.
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "noEmit": true,
+    "target": "es2022", "module": "es2022", "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"], "types": [],
+    "strict": true,
+    "strictNullChecks": false,            // app tra D.nodes.get(id) bằng những id chắc chắn có; bật lên thì gần 500 chỗ phải ghi thêm "chắc chắn có"
+    "noUnusedLocals": true, "noFallthroughCasesInSwitch": true, "allowUnreachableCode": false
+  },
+  "include": ["types.d.ts", "public/js/**/*.js", "tests/readonly.js"],
+  "exclude": ["public/js/vendor"]
+}

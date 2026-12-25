@@ -29,13 +29,14 @@ check('focus chip shows label + name', /Focus:\s*ALPHA/.test(chipTxt), chipTxt.t
 check('#focusName populated', (await page.textContent('#focusName')) === 'ALPHA');
 
 // 4. copyText fallback path: clipboard + execCommand both fail → toast must show, no throw
-const fallback = await page.evaluate(() => {
+const fallback = await page.evaluate(async () => {
   const origClip = navigator.clipboard;
   Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
   const origExec = document.execCommand;
   document.execCommand = () => { throw new Error('blocked'); };
-  let threw = null;
-  try { copyText('hello', 'ok!'); } catch (e) { threw = e.message; }
+  let threw = null; window.addEventListener('unhandledrejection', (e) => { threw = String(e.reason); }); document.getElementById('msg').textContent = '';
+  try { copyTable(); } catch (e) { threw = e.message; }
+  await new Promise(r => setTimeout(r, 50));
   const toast = document.getElementById('msg') ? document.getElementById('msg').textContent : document.body.innerText;
   document.execCommand = origExec;
   Object.defineProperty(navigator, 'clipboard', { value: origClip, configurable: true });
@@ -46,7 +47,7 @@ check('copyText double-fallback shows blocked toast', fallback.toast.includes(fa
 
 // 5. zoom still works without applyZoom
 const z = await page.evaluate(async () => {
-  animateZoomTo(1.4); await new Promise(r => setTimeout(r, 400)); const a = zoom;
+  animateZoomTo(1.4); for (let i = 0; i < 300 && Math.abs(zoom - 1.4) > 0.005; i++) await new Promise(r => requestAnimationFrame(r)); const a = zoom;   // đếm khung hình, không đếm ms
   fitZoom(); const b = zoom;
   return { a, b, hasApplyZoom: typeof window.applyZoom };
 });

@@ -6,6 +6,59 @@
 <title>Org Builder — sơ đồ, bảng phân cấp &amp; luồng duyệt</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23FFD93D' stroke='%231F1B16' stroke-width='3'/%3E%3Cpath d='M3.5 16.5h25v8.5a5.5 5.5 0 0 1-5.5 5.5H9a5.5 5.5 0 0 1-5.5-5.5z' fill='%237ECEE0'/%3E%3Cpath d='M3.5 16.5h25' stroke='%231F1B16' stroke-width='3'/%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='none' stroke='%231F1B16' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/app.css">
+<!-- boot.js phải đứng trước: nó bắt lỗi khi các module bên dưới không tải được. modulepreload: tải mọi module cùng lúc, thay vì tải xong file này
+     mới biết cần file kia. Danh sách này được npm run check đối chiếu với js/. -->
+<script src="js/boot.js"></script>
+<link rel="modulepreload" href="js/core/approval.js">
+<link rel="modulepreload" href="js/core/check.js">
+<link rel="modulepreload" href="js/core/doc.js">
+<link rel="modulepreload" href="js/core/drawio.js">
+<link rel="modulepreload" href="js/core/excel.js">
+<link rel="modulepreload" href="js/core/file.js">
+<link rel="modulepreload" href="js/core/flow.js">
+<link rel="modulepreload" href="js/core/history.js">
+<link rel="modulepreload" href="js/core/org.js">
+<link rel="modulepreload" href="js/core/page.js">
+<link rel="modulepreload" href="js/core/rules.js">
+<link rel="modulepreload" href="js/core/schema.js">
+<link rel="modulepreload" href="js/core/vline.js">
+<link rel="modulepreload" href="js/platform/browser.js">
+<link rel="modulepreload" href="js/platform/draftdb.js">
+<link rel="modulepreload" href="js/platform/fonts.js">
+<link rel="modulepreload" href="js/platform/lang.js">
+<link rel="modulepreload" href="js/platform/pdf.js">
+<link rel="modulepreload" href="js/platform/strings.js">
+<link rel="modulepreload" href="js/app/drafts.js">
+<link rel="modulepreload" href="js/app/files.js">
+<link rel="modulepreload" href="js/app/flow.js">
+<link rel="modulepreload" href="js/app/org.js">
+<link rel="modulepreload" href="js/app/page.js">
+<link rel="modulepreload" href="js/app/ports.js">
+<link rel="modulepreload" href="js/app/rules.js">
+<link rel="modulepreload" href="js/app/state.js">
+<link rel="modulepreload" href="js/app/store.js">
+<link rel="modulepreload" href="js/app/text.js">
+<link rel="modulepreload" href="js/app/vline.js">
+<link rel="modulepreload" href="js/ui/dom.js">
+<link rel="modulepreload" href="js/ui/draftcard.js">
+<link rel="modulepreload" href="js/ui/flow.js">
+<link rel="modulepreload" href="js/ui/labels.js">
+<link rel="modulepreload" href="js/ui/landing.js">
+<link rel="modulepreload" href="js/ui/logo.js">
+<link rel="modulepreload" href="js/ui/nav.js">
+<link rel="modulepreload" href="js/ui/org.js">
+<link rel="modulepreload" href="js/ui/page.js">
+<link rel="modulepreload" href="js/ui/pagedrag.js">
+<link rel="modulepreload" href="js/ui/pagedraw.js">
+<link rel="modulepreload" href="js/ui/pagepanel.js">
+<link rel="modulepreload" href="js/ui/print.js">
+<link rel="modulepreload" href="js/ui/result.js">
+<link rel="modulepreload" href="js/ui/rules.js">
+<link rel="modulepreload" href="js/ui/shell.js">
+<link rel="modulepreload" href="js/ui/vline.js">
+<link rel="modulepreload" href="js/ui/wintable.js">
+<link rel="modulepreload" href="js/ui/zoom.js">
+<script type="module" src="js/main.js"></script>
 <style id="printPage"></style>   <!-- @page theo khổ giấy đang chọn, module Trình bày ghi khi in -->
 </head>
 <body>
@@ -440,29 +493,13 @@
   </main>
 </div>
 
-<!-- Bản nháp bị bỏ lại từ lần trước (06a-draft.js): hỏi khôi phục, bỏ hay để sau -->
+<!-- Bản nháp bị bỏ lại từ lần trước (js/ui/draftcard.js): hỏi khôi phục, bỏ hay để sau -->
 <div id="draftCard" role="region" aria-labelledby="draftTitle" hidden>
   <div class="cardH"><span id="draftTitle" data-i18n="draftH">Có bản làm dở chưa lưu</span><button id="draftLater" class="tgl" data-i18n-title="tipDraftLater" title="Để sau">✕</button></div>
   <div class="hint" data-i18n="draftHint">Lần trước app bị đóng khi chưa lưu vào file. Bản này nằm trong trình duyệt trên máy bạn.</div>
   <div id="draftRows"></div>
 </div>
-<div id="msg"></div>   <!-- toast: msg() -->
+<div id="msg"></div>   <!-- toast() ở js/ui/dom.js -->
 
-<script src="js/01-consts.js"></script>
-<script src="js/02-i18n.js"></script>
-<script src="js/03-state.js"></script>
-<script src="js/03a-history.js"></script>
-<script src="js/04-model.js"></script>
-<script src="js/04a-redraw.js"></script>
-<script src="js/05-org-render.js"></script>
-<script src="js/06-export.js"></script>
-<script src="js/06a-draft.js"></script>
-<script src="js/07-vline.js"></script>
-<script src="js/08-flow.js"></script>
-<script src="js/08a-approval.js"></script>
-<script src="js/09-rules.js"></script>
-<script src="js/10-zoom.js"></script>
-<script src="js/11-doc.js"></script>
-<script src="js/12-wiring.js"></script>
 </body>
 </html>

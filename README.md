@@ -90,11 +90,13 @@ Mở https://org-chart-builder.nguyenhieutrung2101.workers.dev — hoặc chạy
 
 ```bash
 git clone https://github.com/nguyenhieutrung2101/org-chart-builder.git
-# mở public/index.html bằng trình duyệt là xong — không cần cài gì
-# (riêng nút "Tải PDF" và mở lại khi mất mạng cần chạy qua một web server, vd: npx serve public; "In / Save as PDF" thì không cần)
+cd org-chart-builder
+npx serve public      # web server tĩnh nào cũng được; mở địa chỉ nó in ra
 ```
 
-Ứng dụng là **trang tĩnh, không build step**: `public/index.html` + `css/app.css` + các file `js/` nạp theo thứ tự (state dùng chung là global). Không phụ thuộc thư viện ngoài, trừ jsPDF + svg2pdf (đã vendor, chỉ nạp khi tải PDF).
+App cần chạy qua một địa chỉ web. Mở thẳng file `public/index.html` từ ổ đĩa thì trình duyệt không cho nạp mã của app, và app nói rõ điều đó thay vì để trang trắng.
+
+Ứng dụng là **trang tĩnh, không build step**: trình duyệt chạy đúng những gì nằm trong repo, gồm `public/index.html`, `css/app.css` và các ES module trong `js/`. Không phụ thuộc thư viện ngoài, trừ jsPDF + svg2pdf (đã vendor, chỉ nạp khi tải PDF).
 
 ## Triển khai
 
@@ -107,15 +109,20 @@ org-chart-builder/
 │   ├── sw.js               # service worker: mở được app khi mất mạng. Thêm file vào public/ thì thêm tên vào FILES ở đây
 │   ├── index.html          # markup: header, landing + popup giới thiệu, module Luồng duyệt (4 tab), module Trình bày, toast
 │   ├── css/app.css         # toàn bộ style (cả rule in)
-│   ├── js/01…12-*.js       # mỗi section một file, nạp theo thứ tự: hằng số, i18n, state, lịch sử Undo / Redo (03a-history.js),
-│   │                       #   model, vẽ lại đúng phần đổi (04a-redraw.js), render, export, bản nháp (06a-draft.js), ngành dọc,
-│   │                       #   luồng, bộ tra luật (08a-approval.js), luật, zoom, module Trình bày (11-doc.js), wiring
+│   ├── js/main.js          # điểm vào: nối bốn lớp dưới đây với nhau rồi khởi động
+│   ├── js/boot.js          # chạy trước hết: app không khởi động được thì nói rõ vì sao
+│   ├── js/ui/              # màn hình: mỗi tab, mỗi bảng một file
+│   ├── js/app/             # thao tác của người dùng: mutate(), Undo / Redo, bản nháp, mở và lưu file
+│   ├── js/platform/        # những gì trình duyệt cho: font, PDF, bộ nhớ, clipboard; và hai bộ từ điển
+│   ├── js/core/            # dữ liệu và phép tính thuần: cây, luật duyệt, dán Excel, trang in, đọc file cũ
 │   ├── js/vendor/          # jsPDF + svg2pdf (MIT) — chỉ nạp khi bấm "Tải PDF"
 │   └── fonts/              # Liberation Sans/Serif (SIL OFL) nhúng vào PDF
-├── tests/                  # ba tầng: logic + fuzz trong Node (_node.mjs), hành vi UI và chất lượng bằng Playwright (_browser.mjs)
-├── docs/ARCHITECTURE.md    # một trang: dòng dữ liệu (mutate -> renderAll), ai được sửa gì, nạp/lưu, ba tầng test
-├── docs/FUNCTIONS.md       # inventory mọi hàm theo file: chữ ký, mục đích, ai gọi ai, side-effect
-├── package.json            # chỉ có devDependency playwright + script test/check
+├── tests/                  # bốn tầng: luật giữa các lớp, logic + fuzz trong Node (_node.mjs), hành vi UI và chất lượng bằng Playwright (_browser.mjs)
+├── types.d.ts              # hình dạng của dữ liệu, chỉ để kiểm tra kiểu; trình duyệt không đọc
+├── tsconfig.json           # cấu hình kiểm tra kiểu: chỉ so, không dịch ra file nào
+├── docs/ARCHITECTURE.md    # bốn lớp, dòng dữ liệu (mutate -> renderAll), ai được sửa gì, thêm một thứ mới thì làm ở đâu
+├── docs/FUNCTIONS.md       # mọi hàm theo file: chữ ký, mục đích, ai dùng, side-effect
+├── package.json            # chỉ có công cụ cho người sửa code (playwright, typescript) + script test/check
 ├── wrangler.jsonc          # cấu hình Cloudflare (assets = ./public)
 └── README.md
 ```
@@ -123,19 +130,21 @@ org-chart-builder/
 ## Kiểm thử
 
 ```bash
-npm install          # cài playwright (Chromium)
-npm test             # chạy mọi tests/*.test.mjs; node tests/run.mjs doc  -> chỉ bộ "doc"
-node tests/run.mjs logic   # tầng Node: không cần Chromium, vài giây
-npm run check        # node --check từng file js/ và sw.js
+npm install                        # playwright và typescript, chỉ để kiểm tra; app không cần
+npx playwright install chromium    # trình duyệt cho các bộ test giao diện
+npm run check                      # kiểu dữ liệu và luật giữa các lớp, khoảng một giây
+node tests/run.mjs logic           # tầng Node: không cần Chromium, khoảng 20 giây
+npm test                           # mọi tests/*.test.mjs; node tests/run.mjs doc  -> chỉ bộ "doc"
 ```
 
-Ba tầng test (chi tiết trong `docs/ARCHITECTURE.md`):
+Bốn tầng test (chi tiết trong `docs/ARCHITECTURE.md`):
 
-- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): nạp thẳng `js/01…11` vào một `vm` context với DOM giả, thay lớp vẽ bằng hàm rỗng. Kiểm tra mốc Save/undo/redo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, bộ tra luật (gồm 160 file bản cũ ngẫu nhiên so với cách tính của bản cũ), và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo rồi redo phải ra đúng từng trạng thái, serialize → apply → serialize phải idempotent.
-- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `rules`, `doc`, `landing`, `draft`, `redraw`, `offline`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được, đóng tab đột ngột rồi khôi phục, màn hình vá từng phần giống hệt màn hình vẽ lại từ đầu sau 2.700 thao tác ngẫu nhiên, mất mạng vẫn mở app và xuất PDF. Server test gửi đúng các header trong `public/_headers`.
+- **Kiểu và lớp** (`npm run check`): TypeScript đọc mã JavaScript để so kiểu dữ liệu, không dịch ra file nào. `tests/layers.test.mjs` đọc mã nguồn và báo đỏ khi lớp dưới gọi ngược lên lớp trên, khi màn hình tự sửa tài liệu, hoặc khi một module thiếu trong danh sách tải của trang hay của bộ chạy khi mất mạng.
+- **Logic + fuzz trong Node** (`tests/logic.test.mjs`): import thẳng lớp dữ liệu và lớp thao tác, không trình duyệt, không DOM giả. Kiểm tra mốc Save/undo/redo, `applyState` nghiêm ngặt (ID trùng bị từ chối, tham chiếu hỏng được đếm), dán Excel, layout, đường nối trên 3.000 cây ngẫu nhiên, bộ tra luật (gồm 160 file bản cũ ngẫu nhiên so với cách tính của bản cũ), và **5 × 2.000 thao tác ngẫu nhiên có seed** (`_fuzz.mjs`, mỗi seed một luồng): sau mỗi bước bất biến dữ liệu (`checkInvariants`) phải rỗng, undo rồi redo phải ra đúng từng trạng thái, serialize → apply → serialize phải idempotent.
+- **Hành vi UI** (`cleanup`, `review1`, `review2`, `review5`, `rules`, `doc`, `landing`, `draft`, `redraw`, `offline`): Playwright, những gì cần DOM thật: chữ trong PDF nằm gọn trong box, in từ mọi tab, logo lạ không chạy được, đóng tab đột ngột rồi khôi phục, màn hình vá từng phần giống hệt màn hình vẽ lại từ đầu sau 2.700 thao tác ngẫu nhiên, mất mạng vẫn mở app và xuất PDF, app không khởi động được thì nói rõ vì sao. Server test gửi đúng các header trong `public/_headers`.
 - **Chất lượng** (`quality`, `speed`): mốc Save qua UI thật, dán mơ hồ qua UI, mở file JSON trùng ID / tham chiếu hỏng qua ô chọn file; và **ngưỡng tốc độ** với 1.000 box + 5.000 FC: mỗi phím dưới 16 ms, một thao tác dưới 50 ms, mở tab Luồng duyệt dưới 300 ms. Vượt mức là đỏ; máy chậm thì mức nới theo tốc độ máy.
 
-CI: `.github/workflows/test.yml` chạy toàn bộ trên mỗi PR.
+CI: `.github/workflows/test.yml` chạy cả bốn tầng trên mỗi PR.
 
 Có sẵn Playwright ở nơi khác thì trỏ vào: `PW_MODULE=<…/playwright-core/index.mjs> PW_CHROMIUM=<…/chromium> npm test`.
 
@@ -169,6 +178,6 @@ Deploy thủ công: `npx wrangler deploy`
 
 ## Tài liệu cho người sửa code
 
-`docs/ARCHITECTURE.md` là bản đồ một trang: mọi thay đổi dữ liệu đi qua `mutate()` (lịch sử Undo / Redo, cờ chưa lưu, bản nháp và vẽ lại luôn đi cùng nhau), `renderAll()` chỉ vẽ tab đang mở, `applyState()` là bộ validate duy nhất khi nạp file, `checkInvariants()` mô tả bất biến dữ liệu bằng code.
+`docs/ARCHITECTURE.md` là bản đồ: bốn lớp và luật giữa chúng, mọi thay đổi dữ liệu đi qua `mutate()` (lịch sử Undo / Redo, cờ chưa lưu, bản nháp và vẽ lại luôn đi cùng nhau), `renderAll()` chỉ vẽ tab đang mở, `readDoc()` là bộ validate duy nhất khi nạp file, `checkInvariants()` mô tả bất biến dữ liệu bằng code, và bảng "Thêm một thứ mới thì làm ở đâu".
 
-`docs/FUNCTIONS.md` liệt kê toàn bộ hàm trong `public/js/*.js` theo từng file (số dòng, chữ ký, mục đích, gọi đến / được gọi bởi, side-effect, entry point **[PUBLIC]**) kèm nhật ký các lần dọn dead code và sửa lỗi từ code review.
+`docs/FUNCTIONS.md` liệt kê mọi hàm trong `public/js/` theo từng file (số dòng, chữ ký, mục đích, ai dùng, side-effect) kèm nhật ký các lần dọn dead code và sửa lỗi từ code review.

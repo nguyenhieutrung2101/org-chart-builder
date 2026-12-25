@@ -33,7 +33,7 @@ part('PDF', '#doc', async (page, ev, errors) => {
     const J = window.jspdf.jsPDF, o = J.API.svg; window.__svg = null; J.API.svg = function(el){ window.__svg = el.cloneNode(true); return o.apply(this, arguments); };
     const cv = document.createElement('canvas').getContext('2d'), w = (e) => { cv.font = (e.getAttribute('font-style') || 'normal') + ' ' + (e.getAttribute('font-weight') || 'normal') + ' 100px Truth'; return cv.measureText(e.textContent).width * +e.getAttribute('font-size') / 100; };
     const out = {};
-    for (const font of ['app', 'arial']){ docSet('font', () => { doc.font = font; }); renderDPage(); document.getElementById('bPdf').click(); while (!window.__svg || document.getElementById('bPdf').disabled) await new Promise(r => setTimeout(r, 30));
+    for (const font of ['app', 'arial']){ docSet('font', font, renderDoc); renderDPage(); document.getElementById('bPdf').click(); while (!window.__svg || document.getElementById('bPdf').disabled) await new Promise(r => setTimeout(r, 30));
       const L = [...__svg.querySelectorAll('.dbox text')].filter(e => /^l-/.test(e.getAttribute('class') || '')); out[font] = { lines: L.length, max: +Math.max(...L.map(w)).toFixed(2) }; window.__svg = null; }
     return { out, inner: DBOX.w - 3 };
   });
@@ -61,7 +61,7 @@ part('Trang in', '#doc', async (page, ev) => {
   check('REGRESSION C3: a long title, document-code values and notes wrap inside the page and never run under the legend or the logo', g.n > 8 && g.out.length === 0 && g.onLegend.length === 0 && g.onLogo.length === 0, JSON.stringify([g.n, g.out, g.onLegend, g.onLogo]));
   check('REGRESSION C4: a box with 14 people still holds all its text', g.people >= 16 && g.top >= g.box[1] - 0.2 && g.bottom <= g.box[3] + 0.2, JSON.stringify([g.people, g.box, g.top, g.bottom]));
   // C2: logo là một ảnh, dùng lại đúng phần tử đó khi gõ (không nạp lại nên không nháy)
-  const same = await ev(async () => { const el = document.querySelector('#docPage .dlogo'); let loads = 0; el.addEventListener('load', () => loads++); for (let i = 0; i < 5; i++){ docSet('header', () => { doc.header = 'x' + i; }); await new Promise(r => requestAnimationFrame(r)); } return { same: document.querySelector('#docPage .dlogo') === el, loads }; });
+  const same = await ev(async () => { const el = document.querySelector('#docPage .dlogo'); let loads = 0; el.addEventListener('load', () => loads++); for (let i = 0; i < 5; i++){ docSet('header', 'x' + i, renderDoc); await new Promise(r => requestAnimationFrame(r)); } return { same: document.querySelector('#docPage .dlogo') === el, loads }; });
   check('typing keeps the very same logo element on the page (no reload, no flicker)', same.same && same.loads === 0, JSON.stringify(same));
   // C2: năm kiểu xuất hay gặp — bản làm phẳng cho PDF phải ra đúng hình của bản gốc (so từng điểm ảnh, cả hai do trình duyệt vẽ)
   const logos = { 'Figma (fill none ở gốc)': '<svg viewBox="0 0 120 40" fill="none"><path d="M10 30L30 10L50 30L70 10" stroke="#ED1C24" stroke-width="4"/><circle cx="95" cy="20" r="12" stroke="#1D3557" stroke-width="4"/></svg>',
@@ -73,7 +73,7 @@ part('Trang in', '#doc', async (page, ev) => {
     const px = async (url) => { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = 240; c.height = 120; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 240, 120); return x.getImageData(0, 0, 240, 120).data; };
     const out = {};
     for (const [k, code] of Object.entries(logos)){
-      doc.logo = code; const v = docView, url = buildDocSvg(true).querySelector('image').getAttribute('href'); docView = v;
+      doc.logo = code; const url = buildDocSvg(true).svg.querySelector('image').getAttribute('href');
       const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(code.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" width="240" height="120"'));
       const a = await px(src), b = await px(url.replace('%3Csvg', '%3Csvg%20preserveAspectRatio%3D%22none%22%20width%3D%22240%22%20height%3D%22120%22')); let bad = 0, ink = 0;
       for (let i = 0; i < a.length; i += 4){ if (a[i + 3] > 40) ink++; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 90) bad++; }
@@ -83,13 +83,13 @@ part('Trang in', '#doc', async (page, ev) => {
   }, logos);
   check('REGRESSION C2: five common logo styles keep their exact picture in the copy made for the PDF', Object.values(diff).every(d => d.ink > 1000 && d.bad < 30), JSON.stringify(diff));
   // B5: logo quá dài bị từ chối ngay lúc dán, không còn dán được mà mở lại thì mất
-  const big = await ev(() => { doc.logo = ''; renderDocAll(); const lg = document.getElementById('dpLogo'); lg.value = '<svg viewBox="0 0 10 10"><path d="' + 'M1 1'.repeat(60000) + '"/></svg>'; const u = undoStack.length; lg.dispatchEvent(new Event('input')); return { stored: doc.logo.length, u: undoStack.length - u, toast: document.getElementById('msg').textContent, kept: cleanDoc({ logo: 'x'.repeat(250000) }).logo.length }; });
+  const big = await ev(() => { doc.logo = ''; renderDocAll(); const lg = document.getElementById('dpLogo'); lg.value = '<svg viewBox="0 0 10 10"><path d="' + 'M1 1'.repeat(60000) + '"/></svg>'; const u = undoStack.length; lg.dispatchEvent(new Event('input')); return { stored: doc.logo.length, u: undoStack.length - u, toast: document.getElementById('msg').textContent, kept: cleanDoc({ logo: 'x'.repeat(250000) }, 'vi').logo.length }; });
   check('REGRESSION B5: a logo above the size limit is refused on paste with the reason; a file is never opened with a truncated logo', big.stored === 0 && big.u === 0 && /200/.test(big.toast) && big.kept === 250000, JSON.stringify(big));
   // D9: Ctrl+Z trong lúc đang giữ chuột kéo một box vừa thêm
   await ev(() => { doc.logo = ''; addChild(rootIds[0]); renderDocAll(); dZoomFit(); });
   const id = await ev(() => sel), bx = await page.locator('#docPage .dbox[data-id="' + id + '"] rect.bg').boundingBox(), n0 = await ev(() => nodes.size);
   await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2 + 70, { steps: 4 });
-  await page.keyboard.press('Control+z'); const during = await ev(() => ({ drag: docRowDrag, n: nodes.size }));
+  await page.keyboard.press('Control+z'); const during = await ev(() => ({ drag: V.rowDrag, n: nodes.size }));
   await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2 + 120, { steps: 3 }); await page.mouse.up();
   const end = await ev((id) => ({ n: nodes.size, shift: nodes.get(id).rowShift, inv: checkInvariants().length }), id);
   check('REGRESSION D9: Ctrl+Z while dragging cancels the drag only; moving on and releasing the mouse writes nothing', during.drag === null && during.n === n0 && end.n === n0 && end.shift === 0 && end.inv === 0, JSON.stringify([during, end]));
@@ -103,7 +103,7 @@ part('In và zoom', '#flow', async (page, ev) => {
   check('REGRESSION C6: "fit to screen" fits a very long automatic page', fitDoc.mm > 2000 && fitDoc.h <= fitDoc.view + 2, JSON.stringify(fitDoc));
   await ev(() => { const r = rootIds[0]; for (let i = 0; i < 45; i++) addChild(r); let k = 0;
     mutate(null, () => { nodes.forEach(n => { n.dept = 'PHÒNG ' + (++k); n.star = k % 9 === 0; }); const st = starredNodes();
-      for (let i = 0; i < 12; i++) fcGroups.push({ id: 'g' + (gseq++), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: st[i % st.length].id, byCig: false });
+      for (let i = 0; i < 12; i++) fcGroups.push({ id: newId('g'), code: 'FCG' + i, name: 'Nhóm ' + i, cbqlns: st[i % st.length].id, byCig: false });
       const v = vnn('', 'Global Head', 'Maria', null, null); vroots.push(v); st.slice(0, 3).forEach(n => vnodes.get(v).children.push(vnn('', '', '', n.id, v))); }); });
   const fit = await ev(() => { fitZoom(); const cw = document.getElementById('canvasWrap'), s = document.getElementById('canvasSizer').getBoundingClientRect(); return { zoom: +zoom.toFixed(3), w: s.width, view: cw.clientWidth }; });
   check('REGRESSION C6: "fit to screen" really fits a chart with 45 leaf boxes', fit.w <= fit.view + 2, JSON.stringify(fit));
@@ -127,7 +127,7 @@ part('In và zoom', '#flow', async (page, ev) => {
 
 part('Hoàn tác và nhập liệu', '#flow', async (page, ev) => {
   const st = () => ev(() => ({ u: undoStack.length, fcs: fcs.length, dirty }));
-  await ev(() => { addRoot(); const r = rootIds[0]; addChild(r); addChild(r); mutate(null, () => { for (let i = 0; i < 60; i++) fcGroups.push({ id: 'g' + (gseq++), code: 'FCG' + String(i).padStart(2, '0'), name: 'Nhóm ' + i, cbqlns: null, byCig: false }); for (let i = 0; i < 300; i++) fcs.push({ id: 'f' + (fseq++), code: 'FC' + i, name: 'Fund ' + i, groupId: fcGroups[i % 60].id }); }); showTab('flow'); });
+  await ev(() => { addRoot(); const r = rootIds[0]; addChild(r); addChild(r); mutate(null, () => { for (let i = 0; i < 60; i++) fcGroups.push({ id: newId('g'), code: 'FCG' + String(i).padStart(2, '0'), name: 'Nhóm ' + i, cbqlns: null, byCig: false }); for (let i = 0; i < 300; i++) fcs.push({ id: newId('f'), code: 'FC' + i, name: 'Fund ' + i, groupId: fcGroups[i % 60].id }); }); showTab('flow'); });
   // B3: Ctrl+Z trong ô lọc
   const a = await st(); await page.click('#fcFilter'); await page.keyboard.type('fc1'); await page.keyboard.press('Control+z'); const b = await st(), fv = await page.inputValue('#fcFilter');
   check('REGRESSION B3: Ctrl+Z in a filter box undoes the typing there, never the document', a.u === b.u && a.fcs === b.fcs && fv !== 'fc1', JSON.stringify([a, b, fv]));
@@ -162,7 +162,7 @@ part('Hoàn tác và nhập liệu', '#flow', async (page, ev) => {
   await ev(() => { dirty = false; }); const n = asks.length; await page.setInputFiles('#fileIn', file); await page.waitForFunction(() => nodes.size === 1);
   check('REGRESSION B1: opening a file over unsaved work asks first; "no" changes nothing, and after "yes" Ctrl+Z brings the work back; saved work is not asked about', asks.length === 2 && n === 2 && no === doc0 && yes.t === 'Tài liệu khác' && !yes.dirty && back.doc === doc0 && back.dirty, JSON.stringify([asks.length, no === doc0, yes, back.doc === doc0]));
   // D5: file .drawio đọc được bằng bộ phân tích XML thật
-  const dio = await ev(async () => { mutate(null, () => { const x = nodes.get('n1'); x.dept = 'A\u0001B\ud800'; x.person = 'Một\nHai & <Ba>'; }); let blob; const o = dl; dl = (b) => { blob = b; }; exportDrawio(); dl = o; const d = new DOMParser().parseFromString(await blob.text(), 'application/xml'), ob = d.querySelector('object'); return { err: !!d.querySelector('parsererror'), dept: ob && ob.getAttribute('dept'), person: ob && ob.getAttribute('person'), label: ob && ob.getAttribute('label') }; });
+  const dio = await ev(async () => { mutate(null, () => { const x = nodes.get('n1'); x.dept = 'A\u0001B\ud800'; x.person = 'Một\nHai & <Ba>'; }); let xml; const o = port.download; port.download = (name, text) => { xml = text; }; exportDrawio(); port.download = o; const d = new DOMParser().parseFromString(xml, 'application/xml'), ob = d.querySelector('object'); return { err: !!d.querySelector('parsererror'), dept: ob && ob.getAttribute('dept'), person: ob && ob.getAttribute('person'), label: ob && ob.getAttribute('label') }; });
   check('REGRESSION D5: the .drawio file is valid XML whatever the names contain, one line per person', !dio.err && dio.dept === 'AB' && dio.person === 'Một\nHai & <Ba>' && dio.label.includes('Một<br>Hai &amp; &lt;Ba&gt;'), JSON.stringify(dio));
   // A12: nhãn chế độ tính trên màn hình
   const mode = await ev(() => { addGroup(); showTab('flow'); const m1 = document.getElementById('resMode').textContent; setRuleMode('vline'); const m2 = document.getElementById('resMode').textContent; return [m1, m2, t('modeFlow'), t('modeVline')]; });

@@ -1,11 +1,7 @@
-"use strict";
-/* [1b] i18n: từ điển STR{vi,en}, t()/tf(), applyStatic() — Org Builder. Các file js/ dùng chung state global, nạp theo thứ tự trong index.html. */
-/* ============ [1b] I18N — Anh/Việt ============
-   Nguyên tắc: KHÓA DỮ LIỆU giữ nguyên (FLOWS/COLS/LEVELS/scope trong JSON),
-   chỉ dịch NHÃN hiển thị. Ngôn ngữ là tuỳ chọn UI, lưu localStorage.        */
-var LANG = (function(){ try{ return localStorage.getItem('ob_lang') === 'vi' ? 'vi' : 'en'; }catch(_){ return 'en'; } })();   // mặc định English, đổi ở landing/header
-
-var STR = {
+/* [nền] Từ điển của giao diện, tiếng Việt và tiếng Anh, cùng một bộ khoá. Khoá DỮ LIỆU (tên luồng, cột, cấp, phạm vi trong file JSON) không nằm ở
+   đây và không bao giờ được dịch: app/text.js đổi chúng ra nhãn lúc hiển thị. */
+/** @satisfies {Record<Lang, Record<string, string>>} */
+export const STR = {
 vi: {
   docTitle:'Org Builder — sơ đồ, bảng phân cấp & luồng duyệt',
   tabOrg:'Sơ đồ tổ chức', tabVline:'Ngành dọc', tabRules:'Định nghĩa luồng', tabFlow:'Luồng duyệt',
@@ -69,7 +65,7 @@ vi: {
   showH:'Hiển thị', ckLegend:'Bảng màu cấp (góc phải)', ckCode:'Khối mã văn bản (góc trái)', ckNotes:'Danh sách ghi chú',
   ckHc:'Số định biên trên box', ckDesc:'Cụm mô tả chức năng', ckFit:'Tự co sơ đồ cho vừa trang',
   btnPrint:'🖨 In / Save as PDF', btnPdf:'⬇ Tải PDF', msgPdfLoading:'Đang chuẩn bị PDF (nạp font)…', msgPdfDone:'Đã tạo PDF', msgPdfFail:'Không tạo được PDF',
-  msgPdfNet:'Chưa tải được phần tạo PDF — kiểm tra mạng rồi bấm lại', msgPdfFile:'App đang mở từ file trên máy nên không tải PDF được — hãy dùng "In / Save as PDF"',
+  msgPdfNet:'Chưa tải được phần tạo PDF — kiểm tra mạng rồi bấm lại',
   lblDocLang:'Ngôn ngữ của nhãn in trên trang', msgDocLang:'Nhãn in trên trang giữ ngôn ngữ của tài liệu — đổi ở mục Trang',
   msgPdfDoneLocal:'Đã tạo PDF — nhúng {f} từ máy bạn', msgPdfDoneSubst:'Đã tạo PDF — trình duyệt không cho lấy {f}, dùng Liberation cùng metric',
   fontHint:'PDF nhúng font này lấy từ máy bạn (Chrome/Edge hỏi quyền một lần); không lấy được thì dùng Liberation cùng metric.',
@@ -319,7 +315,7 @@ en: {
   showH:'Show', ckLegend:'Level legend (top right)', ckCode:'Document code block (top left)', ckNotes:'Notes list',
   ckHc:'Headcount on boxes', ckDesc:'Function descriptions', ckFit:'Shrink chart to fit the page',
   btnPrint:'🖨 Print / Save as PDF', btnPdf:'⬇ Download PDF', msgPdfLoading:'Preparing PDF (loading fonts)…', msgPdfDone:'PDF created', msgPdfFail:'Could not create the PDF',
-  msgPdfNet:'Could not load the PDF parts — check your connection and try again', msgPdfFile:'PDF download does not work when the app is opened from a local file — use "Print / Save as PDF"',
+  msgPdfNet:'Could not load the PDF parts — check your connection and try again',
   lblDocLang:'Language of the printed labels', msgDocLang:'Printed labels keep the language of the document — change it under Page',
   msgPdfDoneLocal:'PDF created — {f} embedded from your computer', msgPdfDoneSubst:"PDF created — the browser would not hand over {f}, metric-compatible Liberation used instead",
   fontHint:'The PDF embeds this font from your computer (Chrome/Edge asks once); otherwise metric-compatible Liberation is used.',
@@ -496,63 +492,3 @@ en: {
   optPickChart:'(pick a chart box…)'
 }
 };
-function t(k){ var d = STR[LANG]; return (d && d[k] !== undefined ? d[k] : STR.vi[k]) || k; }
-function tf(k, p){ return t(k).replace(/\{(\w+)\}/g, function(_, n){ return p[n]; }); }
-// Nhãn miền: khóa dữ liệu -> nhãn hiển thị theo ngôn ngữ (khóa JSON không đổi)
-var FLOW_EN = {'Xanh':'Green','Vàng':'Yellow','Đỏ':'Red','Tím':'Purple','NNS':'Additional budget'};
-var COL_EN  = {'TĐ1':'R1','TĐ2':'R2','TĐ3':'R3','TĐ4':'R4','TĐ*':'R*','PD':'Approval'};
-function flowLabel(f){ return LANG === 'en' ? (FLOW_EN[f] || f) : f; }
-function colLabel(c){ return LANG === 'en' ? (COL_EN[c] || c) : c; }
-function segLabel(s){ return t('seg' + s); }
-// Áp chuỗi tĩnh (data-i18n*) + tiêu đề trang; gọi lúc khởi động và mỗi lần đổi ngôn ngữ
-function applyStatic(){
-  document.querySelectorAll('[data-i18n]').forEach(function(el){ el.textContent = t(el.getAttribute('data-i18n')); });
-  document.querySelectorAll('[data-i18n-html]').forEach(function(el){ el.innerHTML = t(el.getAttribute('data-i18n-html')); });
-  document.querySelectorAll('[data-i18n-ph]').forEach(function(el){ el.placeholder = t(el.getAttribute('data-i18n-ph')); });
-  document.querySelectorAll('[data-i18n-title]').forEach(function(el){ el.title = t(el.getAttribute('data-i18n-title')); });
-  document.querySelectorAll('[data-col]').forEach(function(el){ el.textContent = colLabel(el.getAttribute('data-col')); });
-  document.title = t('docTitle');
-  document.documentElement.lang = LANG;
-  ['bLang', 'bLangLanding'].forEach(function(id){ var b = $(id); if (b) b.textContent = LANG === 'vi' ? 'English' : 'Tiếng Việt'; });   // header + góc landing
-  refreshStateLabels(); renderDrafts(); docButtons();
-}
-function setLang(l){
-  LANG = l;
-  try{ localStorage.setItem('ob_lang', l); }catch(_){/**/}
-  // Tài liệu còn trắng: nhãn in trên trang đi theo ngôn ngữ app. Đã có dữ liệu: ngôn ngữ của trang là của tài liệu, đổi ở mục Trang
-  var blank = !dirty && !undoStack.length && !nodes.size && !fcGroups.length && !fcs.length;
-  if (blank) doc.lang = l;
-  applyStatic();
-  renderAll();
-  if (!blank && MOD === 'doc' && doc.lang !== l) msg(t('msgDocLang'));
-}
-
-var LEVELS = ['ĐB','CC','T1','T2','T3','T4','T5','T6','T7','T8'];   // ĐB = Đặc biệt (trên Cao cấp)
-var LMAX = LEVELS.length - 1;
-// Màu cấp — pastel, cùng hệ với bảng màu UI (xem :root trong CSS)
-var TCOLOR = {'ĐB':'#F0A6C0',CC:'#6B8FE8',T1:'#FFB98A',T2:'#A8D989',T3:'#FFD93D',
-              T4:'#7ECEE0',T5:'#C3AEE8',T6:'#FFFDF8',T7:'#FFFDF8',T8:'#FFFDF8'};
-
-function $(id){ return document.getElementById(id); }
-function rnum(lv){ return LEVELS.indexOf(lv); }
-function msg(s){                                 // toast: viên mực trượt lên từ đáy; 3,5 s, thông báo dài (dòng cần xem lại) ở lâu hơn, tối đa 10 s
-  var m = $('msg'); m.textContent = s; m.classList.add('show');
-  clearTimeout(msg._t); msg._t = setTimeout(function(){ m.classList.remove('show'); }, Math.min(10000, 3500 + 25 * Math.max(0, s.length - 60)));
-}
-// Chạy lại animation CSS theo class (bỏ class, ép reflow, thêm lại) — cho phần tử không đi qua display:none
-function replay(el, cls){ if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
-function debounce(fn, ms){                       // gõ liền mạch -> chỉ chạy 1 lần sau khi ngừng
-  var tm; return function(){ clearTimeout(tm); tm = setTimeout(fn, ms); };
-}
-// Ô tự IN HOA (tên phòng): CSS hiện chữ hoa, dữ liệu lưu chữ hoa, còn chữ trong ô để nguyên trong lúc gõ. Ghi lại ô giữa chừng làm bộ gõ
-// của hệ điều hành (đang ghép dấu) lặp chữ. Rời ô mới viết hoa thật.
-function upperOnBlur(el){ el.addEventListener('blur', function(){ el.value = el.value.toUpperCase(); }); }
-function dispName(n){ return n.dept || n.title || n.person || t('emptyBox'); }
-function cellText(n){
-  var p = [n.dept, n.title, n.person].filter(Boolean);
-  if (n.star) p.push('★ ' + t('cbqlns'));
-  return p.length ? p.join('\n') : t('emptyBox');
-}
-function roleText(n){
-  return [n.title || n.dept, n.person].filter(Boolean).join('\n') || t('emptyBox');
-}

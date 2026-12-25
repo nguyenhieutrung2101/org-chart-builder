@@ -83,7 +83,7 @@ part('Bảng kết quả và Kiểm tra luật', { hash: '#flow', width: 1440, h
   const row = await ev(() => { const tr = document.activeElement.closest('tr'), r = tr && tr.getBoundingClientRect(); return { gid: tr && tr.dataset.gid, hit: !!tr && tr.classList.contains('hit'), vis: !!r && r.height > 0, flt: document.getElementById('grpFilter').value, inputs: document.getElementById('flowInputs').offsetHeight > 0 }; });
   check('clicking a group in the list goes to its row, even when the input area is hidden or filtered', row.gid === 'g5' && row.hit && row.vis && row.flt === '' && row.inputs, JSON.stringify(row));
   // "Mở ô luật" -> đúng bộ luật, đúng ô, viền xanh rồi tự tắt
-  await page.click('#checkBox .ckRow:has(.ckAct) .ckAct'); const at = await ev(() => { const x = document.querySelector('#ruleTbody td.hit'); return { tab: curTab, cig: curCig, cell: x && x.dataset.cell }; });
+  await page.click('#checkBox .ckRow:has(.ckAct) .ckAct'); const at = await ev(() => { const x = document.querySelector('#ruleTbody td.hit'); return { tab: V.tab, cig: curCig, cell: x && x.dataset.cell }; });
   await page.waitForFunction(() => !document.querySelector('#ruleTbody td.hit'), null, { timeout: 4000 });
   check('"Open rule cell" lands on the very cell to fix, outlined for a moment', at.tab === 'rules' && at.cig === '' && at.cell === 'Đỏ|TĐ3', JSON.stringify(at));
   // sửa hết -> nút xanh ✓
@@ -103,8 +103,22 @@ part('Bảng kết quả và Kiểm tra luật', { hash: '#flow', width: 1440, h
   check('the button follows the language; neither it nor the list is printed', /Rule check/.test(en) && pr === '0,0,1', en + ' | ' + pr);
 }),
 
+// Mở file của bản trước: "Còn lại" giờ gồm cả các nhánh không ghi trong ô, nên có ô thêm người duyệt. App phải nói ra những ô đó
+part('Mở file cũ', { hash: '#flow' }, 'flow', async (page, ev) => {
+  await ev(() => { mutate(null, () => { ruleGrids = { '': { 'Đỏ': { 'TĐ2': { VH: 'r2', REST: 'r4' }, 'PD': { ALL: 'r1' } } } }; }); });
+  const now = await ev(() => serializeAll()), t_ = (k) => ev((k) => t(k), k), seen = await t_('ckSeen'); page.on('dialog', d => d.accept());
+  const open = async (o) => { await ev(() => { document.getElementById('msg').textContent = ''; }); await page.setInputFiles('#fileIn', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) }); await page.waitForFunction((s) => document.getElementById('msg').textContent.startsWith(s), await t_('msgOpened')); return ev(() => document.getElementById('msg').textContent); };
+  const note = () => ev((seen) => [...document.querySelectorAll('#checkBox .ckRow')].filter(r => { const b = r.querySelector('.ckAct'); return b && b.textContent === seen; }).map(r => [...r.querySelectorAll('.ckChip')].map(c => c.textContent).join()), seen);
+  await page.click('#bCheck'); const before = await note(), toast = await open({ ...now, v: 11 }), list = await note();
+  check('opening an old file reports the cells where "Others" now approves for more branches, in the toast and in the rule check', before.length === 0 && /1 ô/.test(toast) && list.length === 1 && list[0] === 'Đỏ TĐ2: Kinh doanh', toast + ' | ' + JSON.stringify([before, list]));
+  await page.keyboard.press('Control+z'); const back = await note();
+  await open({ ...now, v: 11 }); const again = await note(); await page.locator('#checkBox .ckAct', { hasText: seen }).click(); const got = await note();
+  const plain = await open(now), last = await note();
+  check('the note goes away with Undo to the previous document, with "Got it", and for a file saved by this version', back.length === 0 && again.length === 1 && got.length === 0 && last.length === 0 && !/ô/.test(plain), JSON.stringify([back, again, got, last, plain]));
+}),
+
 part('Màn hình thấp', { hash: '#flow', width: 1366, height: 650 }, 'flow', async (page, ev) => {
-  await ev(() => { mutate(null, () => { for (let i = 0; i < 40; i++) fcGroups.push({ id: 'g' + (gseq++), code: 'X' + i, name: 'Nhóm ' + i, cbqlns: 'n4', byCig: false }); }); renderFlow(); });
+  await ev(() => { mutate(null, () => { for (let i = 0; i < 40; i++) fcGroups.push({ id: newId('g'), code: 'X' + i, name: 'Nhóm ' + i, cbqlns: 'n4', byCig: false }); }); renderFlow(); });
   const h0 = await ev(() => document.getElementById('flowResult').offsetHeight), w = () => ev(() => { const r = document.getElementById('resSec').getBoundingClientRect(); return r.left + ' ' + r.right; });
   const w1 = await w(); await page.click('#bCheck'); const w2 = await w(); await page.click('#bTglInputs'); const w3 = await w(), bar = await ev(() => tabFlow.scrollHeight > tabFlow.clientHeight); await page.click('#bTglInputs');
   check('the tab scroll bar has its own room: whether it shows or not, nothing moves sideways', w1 === w2 && w2 === w3 && !bar, [w1, w2, w3, bar].join(' | '));

@@ -10,7 +10,7 @@ const vis = (selr) => page.evaluate((s) => { const el = document.querySelector(s
 check('landing visible, modules hidden', await vis('#landing') && !(await vis('#tabDoc')) && !(await vis('#tabOrg')));
 await page.waitForSelector('#overlay.open'); await page.click('#go'); await page.waitForSelector('#overlay:not(.open)');   // popup giới thiệu lần đầu
 await page.click('#bModDoc'); await page.waitForSelector('#tabDoc', { state: 'visible' });                                  // nửa được chọn nở ra rồi mới chuyển module
-check('doc module opens; hash #doc', await vis('#tabDoc') && !(await vis('#landing')) && (await ev(() => location.hash)) === '#doc' && (await ev(() => MOD)) === 'doc');
+check('doc module opens; hash #doc', await vis('#tabDoc') && !(await vis('#landing')) && (await ev(() => location.hash)) === '#doc' && (await ev(() => V.mod)) === 'doc');
 check('empty page shows hint text', (await ev(() => document.querySelector('#docPage svg').textContent)).includes(await ev(() => t('docNoTree'))));
 check('classic scheme by default with the exact palette', (await ev(() => doc.scheme + '|' + TCOLOR_CLASSIC['ĐB'] + TCOLOR_CLASSIC.CC + TCOLOR_CLASSIC.T1 + TCOLOR_CLASSIC.T2 + TCOLOR_CLASSIC.T3 + TCOLOR_CLASSIC.T4 + TCOLOR_CLASSIC.T5 + TCOLOR_CLASSIC.T6)) === 'classic|#c8c82d#5e8cf9#ea9651#92d050#f6d5b9#77e3f2#cfc8dd#ffffff');
 check('canvases never select text while panning (user-select:none)', await ev(() => ['docWrap', 'canvasWrap', 'vcanvasWrap'].every(id => getComputedStyle(document.getElementById(id)).userSelect === 'none')));
@@ -81,7 +81,7 @@ const push = await ev((c1) => {
 check('▼ pushes the box one row down and its children along; siblings stay', push.shift === 1 && push.row === 2 && push.childRow === 3 && push.sibRow === 1 && push.upEnabled, JSON.stringify(push));
 check('▲ brings it back (disabled at the natural row)', push.back);
 await ev(() => dZoomTo(1));
-// Kéo là một GESTURE: trong lúc kéo document KHÔNG đổi (chỉ view-state docRowDrag), thả chuột mới ghi đúng MỘT bước Undo + dirty;
+// Kéo là một GESTURE: trong lúc kéo document KHÔNG đổi (chỉ view-state V.rowDrag), thả chuột mới ghi đúng MỘT bước Undo + dirty;
 // thả về chỗ cũ không ghi gì; pointercancel bỏ xem trước. Oracle so cả document (serializeAll) với snapshot trước khi kéo,
 // không chỉ đọc lại rowShift của một box (review 4, R1/R2: no-op detection từng nuốt bước Undo của thao tác kéo).
 const box = await page.locator('#docPage .dbox[data-id="' + built.c2 + '"] rect.bg').boundingBox();
@@ -90,11 +90,11 @@ const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
 const pre = await ev(() => { dirty = false; return { doc: JSON.stringify(serializeAll()), hist: undoStack.length }; });   // như vừa Save
 await page.mouse.move(cx, cy); await page.mouse.down();
 await page.mouse.move(cx, cy + pitchPx * 0.9, { steps: 4 });
-const mid1 = await ev(({ id, d }) => ({ preview: docRowDrag && docRowDrag.shift, row: docView.pos.get(id).row, docShift: nodes.get(id).rowShift, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length }), { id: built.c2, d: pre.doc });
+const mid1 = await ev(({ id, d }) => ({ preview: V.rowDrag && V.rowDrag.shift, row: docView.pos.get(id).row, docShift: nodes.get(id).rowShift, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length }), { id: built.c2, d: pre.doc });
 await page.mouse.move(cx, cy + pitchPx * 1.9, { steps: 4 });
-const mid = await ev(({ id, d }) => ({ guides: document.querySelectorAll('#docPage .drow').length, cur: document.querySelectorAll('#docPage .drow.cur').length, preview: docRowDrag && docRowDrag.shift, row: docView.pos.get(id).row, docShift: nodes.get(id).rowShift, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, sel: sel === id }), { id: built.c2, d: pre.doc });
+const mid = await ev(({ id, d }) => ({ guides: document.querySelectorAll('#docPage .drow').length, cur: document.querySelectorAll('#docPage .drow.cur').length, preview: V.rowDrag && V.rowDrag.shift, row: docView.pos.get(id).row, docShift: nodes.get(id).rowShift, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, sel: sel === id }), { id: built.c2, d: pre.doc });
 await page.mouse.up();
-const dropped = await ev((id) => ({ guides: document.querySelectorAll('#docPage .drow').length, shift: nodes.get(id).rowShift, row: docView.pos.get(id).row, y: docView.pos.get(id).y, dirty, hist: undoStack.length, drag: docRowDrag, upEnabled: !document.getElementById('dbUp').disabled }), built.c2);
+const dropped = await ev((id) => ({ guides: document.querySelectorAll('#docPage .drow').length, shift: nodes.get(id).rowShift, row: docView.pos.get(id).row, y: docView.pos.get(id).y, dirty, hist: undoStack.length, drag: V.rowDrag, upEnabled: !document.getElementById('dbUp').disabled }), built.c2);
 check('while dragging (two moves, rows 1 → 2 → 3) only the PREVIEW moves: guides on, current row highlighted, document byte-identical, no undo entry, not dirty', mid1.preview === 1 && mid1.row === 2 && mid1.docShift === 0 && mid1.same && !mid1.dirty && mid1.hist === pre.hist && mid.guides > 4 && mid.cur === 2 && mid.preview === 2 && mid.row === 3 && mid.docShift === 0 && mid.same && !mid.dirty && mid.hist === pre.hist && mid.sel, JSON.stringify([mid1, mid]));
 check('REGRESSION (review 4): drop commits ONCE — box on row 3 (rowShift 2), exactly one undo entry for the whole gesture, Save → drag → dirty, guides hidden, ▲ enabled', dropped.guides === 0 && dropped.shift === 2 && dropped.row === 3 && dropped.y === 3 * (await ev(() => rowPitch())) && dropped.dirty === true && dropped.hist === pre.hist + 1 && dropped.drag === null && dropped.upEnabled, JSON.stringify(dropped));
 await ev(() => undo());
@@ -105,21 +105,37 @@ await ev(() => { dirty = false; });
 await page.mouse.move(cx, cy); await page.mouse.down();
 await page.mouse.move(cx, cy + pitchPx * 1.9, { steps: 4 });
 await page.mouse.move(cx, cy, { steps: 4 });
-const backPreview = await ev((id) => ({ preview: docRowDrag && docRowDrag.shift, row: docView.pos.get(id).row }), built.c2);
+const backPreview = await ev((id) => ({ preview: V.rowDrag && V.rowDrag.shift, row: docView.pos.get(id).row }), built.c2);
 await page.mouse.up();
-const back = await ev(({ id, d }) => ({ same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, guides: document.querySelectorAll('#docPage .drow').length, shift: nodes.get(id).rowShift, drag: docRowDrag }), { id: built.c2, d: pre.doc });
+const back = await ev(({ id, d }) => ({ same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, guides: document.querySelectorAll('#docPage .drow').length, shift: nodes.get(id).rowShift, drag: V.rowDrag }), { id: built.c2, d: pre.doc });
 check('dragging down and back to the original row writes nothing: document identical, not dirty, no undo entry, guides gone', backPreview.preview === 0 && backPreview.row === 1 && back.same && !back.dirty && back.hist === pre.hist && back.guides === 0 && back.shift === 0 && back.drag === null, JSON.stringify([backPreview, back]));
 // pointercancel giữa chừng: bỏ xem trước, document nguyên vẹn
 await page.mouse.move(cx, cy); await page.mouse.down();
 await page.mouse.move(cx, cy + pitchPx * 1.9, { steps: 4 });
 const cancelled = await ev(({ id, d }) => {
-  const before = { preview: docRowDrag && docRowDrag.shift, row: docView.pos.get(id).row };
+  const before = { preview: V.rowDrag && V.rowDrag.shift, row: docView.pos.get(id).row };
   document.getElementById('docPage').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
-  return { before, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, guides: document.querySelectorAll('#docPage .drow').length, row: docView.pos.get(id).row, drag: docRowDrag };
+  return { before, same: JSON.stringify(serializeAll()) === d, dirty, hist: undoStack.length, guides: document.querySelectorAll('#docPage .drow').length, row: docView.pos.get(id).row, drag: V.rowDrag };
 }, { id: built.c2, d: pre.doc });
 await page.mouse.up();
 const afterCancelUp = await ev((d) => ({ same: JSON.stringify(serializeAll()) === d, hist: undoStack.length, dirty }), pre.doc);
 check('pointercancel discards the preview: box back on its row, document identical, no undo entry; a later pointerup writes nothing either', cancelled.before.preview === 2 && cancelled.before.row === 3 && cancelled.same && !cancelled.dirty && cancelled.hist === pre.hist && cancelled.guides === 0 && cancelled.row === 1 && cancelled.drag === null && afterCancelUp.same && afterCancelUp.hist === pre.hist && !afterCancelUp.dirty, JSON.stringify([cancelled, afterCancelUp]));
+
+// Cùng cử chỉ đó với một box có box con: dưới 6 px chưa tính là kéo, và trong lúc xem trước các box con đi theo. Tâm của box ở mỗi hàng, tính bằng px
+const kid = await page.locator('#docPage .dbox[data-id="' + built.c1 + '"] rect.bg').boundingBox(), kx = kid.x + kid.width / 2, ky = kid.y + kid.height / 2;
+const now = () => ev(({ id, d }) => ({ drag: V.rowDrag && V.rowDrag.shift, row: docView.pos.get(id).row, childRow: docView.pos.get(nodes.get(id).children[0]).row, same: JSON.stringify(serializeAll()) === d, dirty, h: undoStack.length, inv: checkInvariants().length }), { id: built.c1, d: pre.doc });
+const still = (s) => s.same && !s.dirty && s.h === pre.hist && s.drag === null && s.row === 1;
+await page.mouse.move(kx, ky); await page.mouse.down(); await page.mouse.move(kx, ky + 3); const k0 = await now();
+await page.mouse.move(kx, ky + pitchPx, { steps: 3 }); const k1 = await now(); await page.mouse.move(kx, ky + pitchPx * 2, { steps: 3 }); const k2 = await now(); await page.mouse.up(); const k3 = await now();
+await ev(() => undo()); const k4 = await now();
+check('REGRESSION (review 4): during a drag only the preview moves (document byte-identical, not dirty, no undo entry); release commits ONE undo step, dirty after Save; undo restores the whole document',
+  still(k0) && k1.drag === 1 && k1.row === 2 && k1.childRow === 3 && k1.same && !k1.dirty && k1.h === pre.hist && k2.drag === 2 && k2.row === 3 && k2.childRow === 4 && k2.same && !k2.dirty && k2.h === pre.hist
+  && k3.drag === null && k3.row === 3 && k3.dirty && k3.h === pre.hist + 1 && k3.inv === 0 && k4.same && k4.h === pre.hist && k4.row === 1, JSON.stringify([k0, k1, k2, k3, k4]));
+await ev(() => { dirty = false; });
+await page.mouse.move(kx, ky); await page.mouse.down(); await page.mouse.move(kx, ky + pitchPx * 2, { steps: 3 }); await page.mouse.move(kx, ky + 2, { steps: 3 }); await page.mouse.up(); const kBack = await now();
+await page.mouse.move(kx, ky); await page.mouse.down(); await page.mouse.move(kx, ky + pitchPx * 2, { steps: 3 }); const kMid = await now(); await ev(() => document.getElementById('docPage').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))); await page.mouse.up(); const kGone = await now();
+await page.mouse.move(kx, ky); await page.mouse.down(); await page.mouse.up(); const kClick = await now();
+check('drag back to the original row, pointercancel mid-drag, or a click without movement write nothing (document, dirty and history untouched)', still(kBack) && kMid.row === 3 && still(kGone) && still(kClick), JSON.stringify([kBack, kMid, kGone, kClick]));
 
 // ---- trang: A2, chiều cao tự động, bề rộng box, font, tiêu đề/mã/ghi chú, dropdown badge ----
 const DBOX_gy = await ev(() => DBOX.gy);
@@ -178,7 +194,7 @@ check('A3 portrait → viewBox 297×420', pg.viewBox === '0 0 297 420', pg.viewB
 check('pasted SVG logo is an isolated image: fixed 8 mm high (width by aspect), no element of the logo enters the page', pg.logo && pg.logo.tag === 'image' && pg.logo.h === '8' && pg.logo.w === '20' && pg.logo.x === '10' && pg.logo.kids === 0 && pg.logo.url === 'data:image/svg+xml;', JSON.stringify(pg.logo));
 // Bản logo đưa vào PDF (đã làm phẳng), đọc ngược từ <image> trong svg xuất: đếm phần tử, thuộc tính vẽ, và toàn văn để tìm địa chỉ ngoài
 const exported = () => ev(() => {
-  const v = docView, im = buildDocSvg(true).querySelector('image'); docView = v;
+  const im = buildDocSvg(true).svg.querySelector('image');
   const xml = decodeURIComponent(im.getAttribute('href').replace(/^[^,]*,/, '')), g = new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement;
   const q = (s) => g.querySelectorAll(s).length, at = (e, k) => (e.getAttribute(k) || '-').replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, r, gg, b) => '#' + [r, gg, b].map(n => (+n).toString(16).padStart(2, '0')).join(''));
   return { xml, a: q('a'), image: q('image'), animate: q('animate'), script: q('script'), style: q('style'), fo: q('foreignObject'), rect: q('rect'), circle: q('circle'), use: q('use'), grad: q('linearGradient'),
@@ -241,7 +257,7 @@ await ev(() => dZoomTo(1));
 const wrapBox = await page.locator('#docWrap').boundingBox();
 await page.mouse.move(wrapBox.x + 300, wrapBox.y + 300);
 await page.mouse.wheel(0, -300);
-await page.waitForTimeout(500);
+await page.waitForFunction(() => dzoom > 1 && dzoomAnim === null).catch(() => {});        // chờ chạy xong, không chờ một khoảng cố định: máy bận thì hình chạy chậm
 const z1 = await ev(() => ({ z: dzoom, anim: dzoomAnim }));
 check('wheel zooms smoothly to the target', z1.z > 1.5 && z1.anim === null, JSON.stringify(z1));
 const before = await ev(() => ({ sl: document.getElementById('docWrap').scrollLeft, st: document.getElementById('docWrap').scrollTop }));
@@ -274,7 +290,7 @@ check('file without presentation fields loads with defaults', rt.legacyDoc === '
 // ---- chuyển module: cùng cây ----
 await page.click('#bHome'); check('home → landing', await vis('#landing'));
 await page.click('#bModFlow'); await page.waitForSelector('#tabOrg', { state: 'visible' });
-const flow = await ev(() => ({ mod: MOD, orgVisible: getComputedStyle(document.getElementById('tabOrg')).display !== 'none', nodesOnCanvas: document.querySelectorAll('#canvas .node').length }));
+const flow = await ev(() => ({ mod: V.mod, orgVisible: getComputedStyle(document.getElementById('tabOrg')).display !== 'none', nodesOnCanvas: document.querySelectorAll('#canvas .node').length }));
 check('flow module shows the same 8 boxes', flow.mod === 'flow' && flow.orgVisible && flow.nodesOnCanvas === 8, JSON.stringify(flow));
 await ev(() => { select(rootIds[0]); addChild(rootIds[0]); nodes.get(sel).dept = 'THÊM Ở LUỒNG'; select(rootIds[0]); });
 check('org panel offers ĐB (root) and headcount field', (await ev(() => [...document.querySelectorAll('#fT option')].map(o => o.textContent).join(','))).startsWith('ĐB,CC') && (await ev(() => !!document.getElementById('fHc'))));
@@ -288,17 +304,21 @@ check('PDF download is a real PDF with embedded LiberationSerif', pdfBuf.subarra
 // Font máy (Local Font Access): giả lập queryLocalFonts trả "Times New Roman" bằng bytes Liberation Sans -> PDF phải nhúng đúng bộ đó thay vì Liberation Serif
 const b64 = (f) => fs.readFileSync(new URL('../public/fonts/' + f, import.meta.url)).toString('base64');
 const fake = [['Regular', 'Regular'], ['Bold', 'Bold'], ['Italic', 'Italic'], ['Bold Italic', 'BoldItalic']].map(([style, file]) => ({ style, b64: b64('LiberationSans-' + file + '.ttf') }));
-await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'TNR-' + f.style.replace(' ', ''), blob: async () => new Blob([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))]) })); _localFonts = {}; }, fake);
+await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'TNR-' + f.style.replace(' ', ''), blob: async () => new Blob([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))]) })); fontCache.local = {}; }, fake);
 const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]);
 const pdf2 = fs.readFileSync(await dl2.path()).toString('latin1');
 check('PDF embeds the font taken from the user\'s computer (all 4 styles), not the Liberation fallback', /LiberationSans/.test(pdf2) && !/LiberationSerif/.test(pdf2) && (await ev(() => document.getElementById('msg').textContent)) === (await ev(() => tf('msgPdfDoneLocal', { f: 'Times New Roman' }))));
-await ev((fonts) => { window.queryLocalFonts = async () => [{ family: 'Times New Roman', style: 'Regular', postscriptName: 'x', blob: async () => new Blob([Uint8Array.from(atob(fonts[0].b64), c => c.charCodeAt(0))]) }]; _localFonts = {}; }, fake);
+await ev((fonts) => { window.queryLocalFonts = async () => [{ family: 'Times New Roman', style: 'Regular', postscriptName: 'x', blob: async () => new Blob([Uint8Array.from(atob(fonts[0].b64), c => c.charCodeAt(0))]) }]; fontCache.local = {}; }, fake);
 const [dl3] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]);
 const pdf3 = fs.readFileSync(await dl3.path()).toString('latin1');
 check('local family missing a style (or API denied) -> Liberation fallback with a substitution toast', /LiberationSerif/.test(pdf3) && !/LiberationSans/.test(pdf3) && (await ev(() => document.getElementById('msg').textContent)) === (await ev(() => tf('msgPdfDoneSubst', { f: 'Times New Roman' }))));
-await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'bad', blob: async () => new Blob([new Uint8Array(64)]) })); _localFonts = {}; }, fake);
+await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'bad', blob: async () => new Blob([new Uint8Array(64)]) })); fontCache.local = {}; }, fake);
 const [dl4] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]);
 check('local font that is not TrueType (OTF/TTC/garbage) -> Liberation fallback, no jsPDF errors', /LiberationSerif/.test(fs.readFileSync(await dl4.path()).toString('latin1')) && errors.length === 0);
+// mở đầu đúng kiểu TrueType nhưng bên trong hỏng: tới lúc đăng ký font trình duyệt mới biết
+await ev((fonts) => { window.queryLocalFonts = async () => fonts.map(f => ({ family: 'Times New Roman', style: f.style, postscriptName: 'broken', blob: async () => { const b = new Uint8Array(64); b[1] = 1; return new Blob([b]); } })); fontCache.local = {}; }, fake);
+const [dl5] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#bPdf')]).catch(() => [null]);
+check('local font file that looks right but cannot be read -> the PDF is made once more with Liberation, and the toast says so', !!dl5 && /LiberationSerif/.test(fs.readFileSync(await dl5.path()).toString('latin1')) && (await ev(() => document.getElementById('msg').textContent)) === (await ev(() => tf('msgPdfDoneSubst', { f: 'Times New Roman' }))));
 check('no page/console errors', errors.length === 0, errors.join(' | '));
 await close();
 finish(R);

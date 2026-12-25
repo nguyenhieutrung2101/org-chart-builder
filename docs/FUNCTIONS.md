@@ -1,465 +1,873 @@
-# Function Inventory — Org Builder
+# Function reference — Org Builder
 
-> Generated from a full read of the codebase; regenerated after the module split (`public/js/*.js`) and the chart-layout module (v11). Line numbers verified by script against the source.
-> Scope: all source files; `node_modules`, vendored libraries (`public/js/vendor`) and `tests/` excluded.
+> One table per module. Names, lines, signatures and callers are read from the source by a script; the purposes are written by hand. How the parts fit together and why: [ARCHITECTURE.md](ARCHITECTURE.md).
+> Not covered: `tests/`, the vendored libraries in `public/js/vendor`.
 
-## Source files & roles
+## Files
 
-| File | Lines | Role |
-|---|---|---|
-| `public/index.html` | 468 | Markup only: header, landing, flow module (4 tabs), chart-layout module; loads `css/app.css` and the `js/` files below in order. |
-| `public/css/app.css` | 617 | All styles (design tokens, both modules, print rules). |
-| `public/js/01-consts.js` | 16 | Constants: box geometry, zoom limits, minimap budget, `SCHEMA_V` |
-| `public/js/02-i18n.js` | 558 | i18n dictionary `STR{vi,en}`, `t/tf`, level list `LEVELS` (ĐB, CC, T1–T8) + colours, tiny utilities |
-| `public/js/03-state.js` | 196 | Global state, rule/CIG seeding, presentation layer `doc`, serialization, invariants |
-| `public/js/03a-history.js` | 191 | **`mutate`** and the history: undo / redo as lists of changes, unsaved flag, switching to another document |
-| `public/js/04-model.js` | 263 | Org-tree model, visibility, pure layout, headcount roll-up |
-| `public/js/04a-redraw.js` | 111 | Redraw only what changed: `keyed` (kept elements), `winTable` (long tables build only the rows in view), SVG and table helpers |
-| `public/js/05-org-render.js` | 200 | Flow module — org tab rendering (canvas, panel, hierarchy table), `renderAll` |
-| `public/js/06-export.js` | 331 | TSV/clipboard, JSON save/load (`applyState`), draw.io export |
-| `public/js/06a-draft.js` | 94 | Draft of the unsaved work in IndexedDB, and the card that offers it back |
-| `public/js/07-vline.js` | 211 | Flow module — vertical-line tab |
-| `public/js/08-flow.js` | 564 | Flow module — FC groups, Fund Centers, paste, result table with its texts, rule-check list |
-| `public/js/08a-approval.js` | 147 | **Approval engine** (pure): who signs a step and why, which rules are missing |
-| `public/js/09-rules.js` | 396 | Flow module — Flow-Rules tab (palette, matrix, CIG scenarios, modes) |
-| `public/js/10-zoom.js` | 108 | Org-tab zoom + minimap |
-| `public/js/11-doc.js` | 886 | **Chart-layout module**: printable SVG page in mm, drag/bend interactions, print, PDF |
-| `public/js/12-wiring.js` | 387 | Pan handlers, shortcuts, event wiring, landing + module switching, init |
-| `public/js/vendor/*` | — | jsPDF 4.2.1 + svg2pdf 2.10.0 (MIT), loaded lazily by "Download PDF". Not inventoried. |
-| `public/fonts/*.ttf` | — | Liberation Sans/Serif (SIL OFL) embedded into downloaded PDFs. |
-| `public/sw.js` | 59 | Service worker: the app opens and exports PDF without a network. Runs outside the page, shares no globals. Its functions are described in the file itself |
-| `public/_headers` | — | Security headers Cloudflare sends on deploy (Content-Security-Policy, nosniff, no-referrer); the test server sends the same ones. |
-| `tests/*.test.mjs` | — | Node logic + fuzz suite and Playwright suites (`npm test`). Not inventoried. |
+| File | Lines | Functions (exported) | Role |
+|---|---|---|---|
+| `public/index.html` | 505 | — | Markup only: header, landing, the four tabs, the chart-layout module. Loads `css/app.css`, `js/boot.js`, `js/main.js`, and preloads the modules |
+| `public/css/app.css` | 622 | — | All styles (design tokens, both modules, print rules) |
+| `public/js/boot.js` | 37 | — | Plain script, runs even when modules cannot: says why the app did not start, and reopens the page when `sw.js` asks for it |
+| `public/js/core/approval.js` | 166 | 14 (9) | **Approval engine**: who signs a step and why, which rules are missing |
+| `public/js/core/check.js` | 65 | 1 (1) | Data invariants, checked after every change |
+| `public/js/core/doc.js` | 89 | 16 (15) | **The open document** (`W` to write, `D` to read) and small reads on it |
+| `public/js/core/drawio.js` | 44 | 2 (2) | Chart → `.drawio` |
+| `public/js/core/excel.js` | 70 | 6 (5) | Text to and from Excel: writing a cell, reading a pasted table, matching keys |
+| `public/js/core/file.js` | 274 | 8 (3) | Document ↔ JSON file: writing, checking, upgrading older files |
+| `public/js/core/flow.js` | 118 | 9 (8) | FC groups and Fund Centers: commands, and merging pasted lists |
+| `public/js/core/history.js` | 97 | 7 (6) | The document as key → JSON text: what changed, and putting it back |
+| `public/js/core/org.js` | 237 | 23 (19) | The org tree: reading it, positions of the boxes on the chart tab, commands that change it |
+| `public/js/core/page.js` | 132 | 8 (8) | The printed page: paper size, place of every box and connector, in mm |
+| `public/js/core/rules.js` | 114 | 21 (17) | Role boxes, rule cells of Common and of each CIG, and the commands that change them |
+| `public/js/core/schema.js` | 51 | 1 (1) | Constants of the data: levels, flows, steps, branches, scopes, paper sizes, level colours, `SCHEMA_V` |
+| `public/js/core/vline.js` | 79 | 11 (10) | The vertical-line tree (who a BMO reports to), in the same way |
+| `public/js/platform/browser.js` | 31 | 5 (5) | Download, clipboard, save dialog, loading a script |
+| `public/js/platform/draftdb.js` | 35 | 5 (5) | Draft store in IndexedDB, and the locks that say which draft is open in a tab |
+| `public/js/platform/fonts.js` | 83 | 5 (4) | Fonts of the printed page: measuring in mm, loading the files to embed |
+| `public/js/platform/lang.js` | 11 | 3 (3) | The language of the interface, and looking up a text |
+| `public/js/platform/pdf.js` | 21 | 2 (2) | SVG → PDF (jsPDF + svg2pdf) |
+| `public/js/platform/strings.js` | 494 | — | The two dictionaries `STR.vi` and `STR.en` |
+| `public/js/app/drafts.js` | 52 | 7 (6) | Keeping a draft of unsaved work |
+| `public/js/app/files.js` | 96 | 9 (8) | Save, open, restore a draft, copy, export |
+| `public/js/app/flow.js` | 61 | 11 (9) | What the user can do on FC groups and Fund Centers |
+| `public/js/app/org.js` | 76 | 14 (13) | What the user can do on the org tree (chart tab and printed page) |
+| `public/js/app/page.js` | 26 | 5 (5) | Page settings, notes on the page, language |
+| `public/js/app/ports.js` | 16 | 1 (1) | **`port`**: what only the screen or the browser can do. `main.js` plugs in the real functions, tests plug in recorders |
+| `public/js/app/rules.js` | 87 | 16 (16) | What the user can do on the rule tables |
+| `public/js/app/state.js` | 41 | 4 (4) | What the screen may read: `D` (document, read-only), `V` (where the user is), `session` (what belongs to the open document: file name, unsaved flag, draft) |
+| `public/js/app/store.js` | 116 | 16 (9) | **`mutate`**, the single door for data changes; Undo / Redo; replacing the whole document |
+| `public/js/app/text.js` | 240 | 29 (27) | Data → text for the reader: labels, names, tables, explanations, error messages |
+| `public/js/app/vline.js` | 31 | 8 (7) | What the user can do on the vertical-line tree |
+| `public/js/ui/dom.js` | 99 | 12 (12) | Shared tools: `$`, `keyed` (kept elements), SVG and table helpers, toast |
+| `public/js/ui/draftcard.js` | 42 | 4 (2) | The card that offers drafts left behind |
+| `public/js/ui/flow.js` | 200 | 21 (6) | Approval Flow tab, input: FC groups, Fund Centers, pasting from Excel |
+| `public/js/ui/labels.js` | 36 | 4 (3) | Texts of the fixed parts of the page and of the header buttons |
+| `public/js/ui/landing.js` | 66 | 6 (2) | Landing page and its popup |
+| `public/js/ui/logo.js` | 103 | 6 (2) | The SVG logo pasted by the user: shown as an isolated image, flattened for the PDF |
+| `public/js/ui/nav.js` | 62 | 9 (9) | Switching module and tab, and redrawing. Every screen registers itself here |
+| `public/js/ui/org.js` | 264 | 13 (2) | Chart tab: canvas, panel, hierarchy table |
+| `public/js/ui/page.js` | 104 | 13 (7) | The page on the screen: drawing, zoom, print warning |
+| `public/js/ui/pagedrag.js` | 92 | 6 (2) | Mouse on the page: select, drag a box to another row, pan |
+| `public/js/ui/pagedraw.js` | 347 | 15 (2) | Draws the printed page as SVG in mm |
+| `public/js/ui/pagepanel.js` | 162 | 8 (5) | Chart Layout module: box panel and page panel |
+| `public/js/ui/print.js` | 59 | 4 (3) | Printing and the PDF download |
+| `public/js/ui/result.js` | 161 | 8 (2) | Approval Flow tab, output: result table, explanation of each cell, rule check |
+| `public/js/ui/rules.js` | 271 | 14 (2) | Flow Rules tab: matrix, role boxes, CIGs, mode switch |
+| `public/js/ui/shell.js` | 57 | 3 (1) | Shared by all modules: header buttons, shortcuts, what happens before the page closes |
+| `public/js/ui/vline.js` | 154 | 8 (1) | Vertical Line tab |
+| `public/js/ui/wintable.js` | 74 | 1 (1) | Long tables that build only the rows in view |
+| `public/js/ui/zoom.js` | 152 | 12 (8) | Chart tab: zoom and minimap |
+| `public/js/main.js` | 46 | — | Entry point: plugs `port`, starts every screen, opens the right module |
+| `public/sw.js` | 68 | — | Service worker: the app opens and exports PDF without a network. Runs outside the page; its functions are described in the file |
+| `public/_headers` | — | — | Security headers Cloudflare sends on deploy (Content-Security-Policy, nosniff, no-referrer); the test server sends the same ones |
+| `public/js/vendor/*` | — | — | jsPDF 4.2.1 + svg2pdf 2.10.0 (MIT), loaded by the first PDF download |
+| `public/fonts/*.ttf` | — | — | Liberation Sans / Serif (SIL OFL), embedded into the PDF |
+| `types.d.ts` | 148 | — | Shapes of the data, for the type check only; the browser never loads it |
 
-Every `js/` file is a classic script sharing one global scope (no module system) — every top-level `function` is a global; files must load in numeric order. **[PUBLIC]** marks UI entry points (wired to a DOM event / called from generated DOM) or cross-section APIs.
-
-Conventions: types are inferred (untyped ES5-style JS). `NodeId` = string like `n1`; `Node`/`VNode` = plain objects in `nodes`/`vnodes` Maps; `Layout` = return value of `layout()`; `Doc` = the presentation layer object. Side-effect legend: **DOM**, **state** (globals), **undo** (adds a history step, through `mutate`), **LS** (localStorage), **DL** (download), **CB** (clipboard).
+**Reading the tables.** *Local* = not exported, used only inside its own file. Type names (`OrgNode`, `Cell`, `Layout`…) are those of `types.d.ts`; `Frozen<T>` = read-only all the way down; `After` = what to redraw afterwards, the whole open screen when left out. *Used by* is what the source itself says.
+Side effects: **doc** writes the open document (allowed in `core/` only) · **undo** a change made through `mutate`, with its history step · **view** what is selected, open or hidden, and other state that is not saved · **DOM** · **LS** localStorage · **I/O** IndexedDB or files · **DL** download · **CB** clipboard.
 
 ---
 
-## `01-consts.js`
+## `core/`: the data and what is computed from it
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+No screen, no browser, no text for the reader. Runs in Node as it is. Only this layer may write the document (`W`).
+
+### `core/approval.js`
+
+Approval engine: who signs a step and why, which rules are missing.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `hasOwn` | 16 | `(o: object, k: any) → boolean` | Own-property test for lookups keyed by data from a file ("constructor" is not a paper size) | — / `cleanDoc` | pure |
+| `approvalState` | 8 | `(): ApprovalState` | Pointers to the current data plus caches, for ONE pass (one drawing, one copy); never kept across a data change | `loadJSON`, `copyFlowTable`, `flowTsv`, `renderFlowResult`, `issueView`, `initResult`, `renderMatrix` | pure (reads the document) |
+| `bmoOf` | 13 | `(S: ApprovalState, g: Frozen<FcGroup> \| null): Frozen<OrgNode> \| null` | The group's BMO box | `resolveStep`, `ruleIssues`, `missingByCell`, `flowBlocks` | pure |
+| `branchOf` | 16 | `(S: ApprovalState, n: Frozen<OrgNode>): BranchHit` | Branch of a BMO: the nearest ancestor (or itself) that carries a branch flag; none → `REST` | `resolveStep`, `missingByCell`, `flowBlocks` | pure (cache in S) |
+| `isUnder` *local* | 25 | `(S: ApprovalState, n: Frozen<OrgNode>, topId: string): boolean` | n sits somewhere below topId | `resolveStep` | pure |
+| `superiorOf` *local* | 30 | `(S: ApprovalState, orgId: string): string` | Superior of a box on the vertical-line tree | `resolveStep` | pure (cache in S) |
+| `resolveStep` | 44 | `(S: ApprovalState, g: Frozen<FcGroup> \| null, flow: Flow, col: Step, cig: string): StepResult` | **Core**: who signs this step and why. Fixed step → own cell of the CIG, else Common → "All" → the BMO's branch → "Others" → missing | `resolveRow` | pure |
+| `resolveRow` | 70 | `(S: ApprovalState, g: Frozen<FcGroup> \| null, flow: Flow, cig: string): StepResult[]` | All steps of a flow, computed once per group × CIG × flow and shared by every FC of the group | `eachFlowRow`, `flowTsv`, `renderFlowResult`, `explainCell` | pure (cache in S) |
+| `scenariosOf` | 76 | `(S: ApprovalState, g: Frozen<FcGroup> \| null): string[]` | CIG ids a group is split into, or `['']` | `eachFlowRow`, `flowBlocks` | pure |
+| `eachFlowRow` *local* | 78 | `(S: ApprovalState, fn: (g: Frozen<FcGroup>, cig: string, flow: Flow, row: StepResult[]) => void): void` | Visit every row of the result (group view) | `ruleIssues`, `restGains` | pure |
+| `putOnce` *local* | 82 | `<T>(list: T[], x: T): void` | Push when not there yet | `ruleIssues`, `restGains` | mutates its argument |
+| `signerKey` *local* | 85 | `(S: ApprovalState, by: Signer): string` | "Same person" key: the person's name when there is one, else the box | `ruleIssues` | pure |
+| `ruleIssues` | 94 | `(S: ApprovalState): RuleIssue[]` | Everything worth a look, grouped by the place to fix; `bad` = an approver is missing or the flow cannot be computed | `copyFlowTable`, `checkList` | pure |
+| `missingByCell` | 140 | `(S: ApprovalState, cig: string): Record<string, Scope[]>` | For the matrix: branches that have FC groups but no approver in the cell | `renderMatrix` | pure |
+| `restGains` | 155 | `(S: ApprovalState): RuleIssue[]` | Cells where "Others" now approves for a branch that got "—" before v12 | `loadJSON`, `checkList` | pure |
 
-## `02-i18n.js`
+### `core/check.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Data invariants, checked after every change.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `LANG` | 6 | `(IIFE) → 'vi'|'en'` | Read saved UI language from localStorage; anything but `vi` is `en` | — / module init | reads **LS** |
-| `t` | 499 | `(k: string) → string` | Translate key against `STR[LANG]`, fall back to `vi`, then key itself | — / **~200 call sites** (every label in the app) | pure |
-| `tf` | 500 | `(k: string, p: object) → string` | Translate + interpolate `{name}` placeholders | `t` / all parametrised messages | pure |
-| `flowLabel` | 504 | `(f: FlowKey) → string` | Display label for a flow key (`Xanh`→`Green` in EN); data key unchanged | — / `flowTsv`, `resBlock`, `issueView`, `removeAssign`, `renderMatrix` | pure |
-| `colLabel` | 505 | `(c: ColKey) → string` | Display label for a matrix column (`TĐ1`→`R1` in EN) | — / `applyStatic`, `renderFlowResult`, `flowTsv` | pure |
-| `segLabel` | 506 | `(s: ScopeKey) → string` | Display label for scope/branch (`VH`→`Vận hành`/`Operations`) | `t` / panel, chips, result heads, badges | pure |
-| `applyStatic` [PUBLIC] | 508 | `() → void` | Apply `data-i18n*` attributes, `data-col` headers, document title/lang, both language buttons (header + landing corner), state labels | `t`, `colLabel`, `refreshStateLabels` / `setLang`, init | **DOM** |
-| `setLang` [PUBLIC] | 519 | `(l: 'vi'\|'en') → void` | Switch UI language, persist, re-render everything. An empty document follows it; otherwise the printed labels keep `doc.lang` (toast says so in the layout module) | `applyStatic`, `renderAll`, `msg` / `#bLang` click | **state** (`LANG`, `doc.lang` when blank), **LS**, **DOM** |
-| `$` | 536 | `(id: string) → Element\|null` | `getElementById` shorthand | — / **~100 call sites** | pure (read DOM) |
-| `rnum` | 537 | `(lv: LevelKey) → number` | Level string → rank index (`CC`=0 … `T8`=8; −1 unknown) | — / layout, model, panel | pure |
-| `msg` | 538 | `(s: string) → void` | Toast: set text on `#msg` (fixed ink pill at the bottom), slide it up with `.show`; stays 3.5 s, longer for long texts (up to 10 s) | — / ~40 call sites | **DOM**, timer |
-| `replay` | 543 | `(el, cls) → void` | Restart a CSS animation class on an element (remove class, force reflow, add again) for elements that never pass through display:none | — / `applySelDom`, `landingEnter`, `closeModal` | **DOM** |
-| `debounce` | 544 | `(fn: Function, ms: number) → Function` | Standard trailing debounce | — / builds `refreshFlowResultSoon` | pure (returns closure w/ timer) |
-| `upperOnBlur` | 549 | `(el: HTMLInputElement) → void` | Upper-case a field when the user leaves it. While typing only CSS shows capitals (the data is stored in capitals), because rewriting the field in the middle of an input-method composition duplicates letters | — / `renderPanel`, `renderVPanel`, `renderDPanel` | **DOM** (listener) |
-| `dispName` | 550 | `(n: Node) → string` | Best display name: dept → title → person → "(empty)" | `t` / many | pure |
-| `cellText` | 551 | `(n: Node) → string` | Multi-line box text incl. ★ marker, for table cells & tooltips | `t` / `buildGrid`, `nodeEl` | pure |
-| `roleText` | 556 | `(n: Node\|pseudo) → string` | "title/dept ⏎ person" — approver cell text | `t` / `stepText`, `roleBoxText` | pure |
+| `checkInvariants` | 8 | `(): string[]` | Data invariants for tests, fuzzing, the `mutate` commit gate and every undo / redo: tree reachability/parent links/level order/stack-only-with-parent, focus, unique ids per entity, every BMO / FC-group / role-box / rule-cell / grid-CIG / vertical-line reference resolves, a box imported at most once on the vertical tree, rule tables in canonical form (no empty CIG table / row / Common cell, "All" alone, `self` only on chart boxes, nothing on the fixed step) | `mutate`, `travel` | pure (reads the document) |
 
-## `03-state.js`
+### `core/doc.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+The open document (`W` to write, `D` to read) and small reads on it.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `animNextBox` | 11 | `(id, cls) → void` | Queue a one-shot animation class for the element with this id at the next render (box pop/flash, chip land/flip) | — / `select`, `dSelect`, `dropRole`, `cycleScope` | **state** (`animNext`) |
-| `takeAnim` | 12 | `(id) → string` | Consume the queued class if it matches this id, else empty string — so a later re-render (typing) never replays it | — / `renderCanvas`, `buildDocSvg`, `chipEl` | **state** (`animNext`) |
-| `gridFamily` | 51 | `() → object` | Active grid family: `vlineGrids` if `ruleMode==='vline'` else `ruleGrids` | — / `ownCell`, `ruleCell`, `approvalState`, `editCell` | pure (reads state) |
-| `gridCell` | 53 | `(grid, flow, col) → Cell\|null` | Read one cell of a rule table; never creates anything | — / `ownCell`, `ruleCell`, `resolveStep`, `diffGrid`, `dropCell` | pure |
-| `ownCell` | 54 | `(cig, flow, col) → Cell\|null` | The cell a CIG changed for itself in the current mode; null = it follows Common | `gridCell`, `gridFamily` / `renderMatrix`, `removeAssign` | pure (reads state) |
-| `ruleCell` | 55 | `(cig, flow, col) → Cell\|null` | The cell in force for a scenario: the own cell, else the Common one | `ownCell`, `gridCell` / `dropRole`, `cycleScope`, `removeAssign`, `editCell`, `renderMatrix`, `missingByCell` | pure (reads state) |
-| `cellScopes` | 56 | `(cell) → ScopeKey[]` | Scopes that have a box, in `SCOPES` order (`self` is not a scope) | — / engine, editing, invariants | pure |
-| `tidyCell` | 58 | `(cell) → Cell` | Canonical form: scopes in order, "All" alone, `self` flags only on scopes that have a box | `cellScopes` / `sameCell`, `editCell`, `scrubRole`, `applyState` | pure |
-| `sameCell` | 64 | `(a, b) → boolean` | Two cells say the same thing | `tidyCell` / `editCell`, `diffGrid` | pure |
-| `vser` | 66 | `(id: VNodeId) → object` | Recursively serialize a vertical-line subtree (imported nodes keep only `orgId`) | `vser` (rec.) / `serializeAll` | pure |
-| `vdisp` | 72 | `(n: VNode) → {dept,title,person,star}` | Display fields of a vnode; imported ones mirror the org-chart box live | — / `renderVline`, `renderVPanel`, `patchVNodeText`, `vDel`, `stepText` | pure (reads state) |
-| `defaultCigs` | 81 | `() → Cig[]` | The three default cost groups (CI-SM / CI-TE / CI-OP) used for a fresh document or a legacy file that has no `cigs` key | — / `seedRules`, `applyState` | pure |
-| `seedRules` | 87 | `() → void` | Reset rules state for a fresh document: empty palette/grids, default CIGs, `flow` mode | `defaultCigs` / `applyState` (legacy files), init | **state** |
-| `defaultDoc` | 100 | `() → Doc` | Default presentation layer (`page`, `orient`, `font`, `scheme`, `lang`, `header`, `logo`, `code{}`, `notes[]`, `show{}`) | — / `cleanDoc`, module init | pure |
-| `cleanDoc` | 107 | `(src: any) → Doc` | Validate a `doc` object from a file field by field (table lookups through `hasOwn`); anything missing or of the wrong type falls back to the default. The logo is never truncated | `defaultDoc`, `hasOwn` / `applyState` | pure |
-| `markStale` | 131 | `() → void` | Mark all four flow-module tabs as stale (data changed since they were last drawn) | — / `docChanged`, `renderAll`, `refreshView` | **state** (`staleTabs`) |
-| `serializeAll` | 133 | `() → object` | Whole document → plain JSON (schema `v: SCHEMA_V` = 12, incl. `doc`) | `ser`, `vser` / `saveJSON`, `docNow`, `draftWrite` | pure (reads state) |
-| `checkInvariants` [PUBLIC] | 142 | `() → string[]` | Data invariants for tests, fuzzing, the `mutate` commit gate and every undo / redo: tree reachability/parent links/level order/stack-only-with-parent, focus, unique ids per entity, every BMO / FC-group / role-box / rule-cell / grid-CIG / vertical-line reference resolves, a box imported at most once on the vertical tree, rule tables in canonical form (no empty CIG table / row / Common cell, "All" alone, `self` only on chart boxes, nothing on the fixed step) | `rnum` / `mutate`, `travel`, tests | pure (reads state) |
+| `emptyDoc` | 15 | `(lang: Lang): Doc` | A blank document: no boxes, no rules, the three default CIGs, default page settings | `W`, `readDoc`, `main.js` | pure |
+| `setDoc` | 21 | `(x: Doc): void` | Replace the whole open document, after `readDoc` has accepted it | `applyState`, `main.js` | **doc** |
+| `newId` | 23 | `(kind: keyof Doc['next']): string` | Next id of a kind (`n12`, `g3`…); the counters are part of the document | `newGroup`, `newFc`, `nn`, `newRole`, `newCig`, `vnn` | **doc** |
+| `defaultCigs` *local* | 25 | `(): { id: string, code: string, name: string }[]` | The three default cost groups (CI-SM / CI-TE / CI-OP), for a new document and for an old file that has no `cigs` | `emptyDoc` | pure |
+| `defaultDoc` | 32 | `(lang: Lang): PageSetup` | Default page settings (`page`, `orient`, `autoH`, `font`, `scheme`, `lang`, `header`, `logo`, `code{}`, `notes[]`, `show{}`) | `emptyDoc`, `cleanDoc` | pure |
+| `cigById` | 41 | `(id: string): Frozen<Cig> \| null` | Lookup CIG | `setCurCig`, `keepView`, `cigCode` | pure |
+| `roleById` | 43 | `(rid: string): Frozen<RoleBox> \| FixedBox \| null` | Resolve role-box id; `'vline'` and `'none'` return the two fixed pseudo boxes | `dropRole`, `deleteRole`, `chipEl` | pure |
+| `starredNodes` | 49 | `(): Frozen<OrgNode>[]` | All ★ boxes in the order of the chart, so the pick lists keep their order after Undo or a reload | `mergeGroupRows`, `fillBmoSelect`, `fillVImportPick` | pure |
+| `vdisp` | 56 | `(n: Frozen<VNode>): { dept: string, title: string, person: string, star: boolean }` | Display fields of a person on the vertical-line tree; someone imported from the chart mirrors their box live | `vname`, `stepText`, `vBoxName`, `vtext`, `renderVline`, `renderVPanel` | pure |
+| `gridFamily` | 69 | `(): Frozen<GridFamily>` | Rule tables of the mode in use: `vlineGrids` in vertical-line mode, else `ruleGrids` | `approvalState`, `ownCell`, `ruleCell`, `ownCount` | pure |
+| `gridCell` | 72 | `(grid: Frozen<Grid> \| undefined, flow: string, col: string): Frozen<Cell> \| null` | Read one cell of a rule table; never creates anything | `resolveStep`, `ownCell`, `ruleCell`, `diffGrid`, `dropCell`, `editCell` | pure |
+| `ownCell` | 74 | `(cig: string, flow: Flow, col: Step): Frozen<Cell> \| null` | The cell a CIG changed for itself in the current mode; null = it follows Common | `ruleCell`, `removeAssign`, `renderMatrix` | pure (reads the document) |
+| `ruleCell` | 76 | `(cig: string, flow: Flow, col: Step): Frozen<Cell> \| null` | The cell in force for a scenario: the own cell, else the Common one | `missingByCell`, `editCell`, `dropRole`, `cycleScope`, `removeAssign`, `renderMatrix` | pure (reads the document) |
+| `cellScopes` | 78 | `(cell: Frozen<Cell> \| null): Scope[]` | Scopes that have a box, in `SCOPES` order (`self` is not a scope) | `resolveStep`, `missingByCell`, `checkInvariants`, `tidyCell`, `readDoc`, `usageCount`, `editCell` and 4 more | pure |
+| `tidyCell` | 81 | `(cell: Frozen<Cell> \| null): Cell` | Canonical form: scopes in order, "All" alone, `self` flags only on scopes that have a box | `sameCell`, `readDoc`, `diffGrid`, `editCell`, `scrubRole` | pure |
+| `sameCell` | 89 | `(a: Frozen<Cell> \| null, b: Frozen<Cell> \| null): boolean` | Two cells say the same thing | `diffGrid`, `editCell` | pure |
 
-## `03a-history.js`
+### `core/drawio.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Chart → `.drawio`.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `docLists` | 20 | `() → {g,f,r,c}` | The four plain lists of the document by key prefix: FC groups, FCs, role boxes, CIGs | — / `docMap`, `docPatch` | pure (reads state) |
-| `docMap` | 21 | `() → Map<string, string>` | The whole document as key → JSON text (one key per box, group, FC, role box, CIG, rule cell, page setting…; list in the file header). A new kind of data must be added here and in `docPatch`, or it has no undo | `docLists` / `curMap`, `mutate`, tests | pure (reads state) |
-| `curMap` | 37 | `() → Map` | `docMap` as it was after the last change; reused as the "before" of the next one instead of being taken again | `docMap` / `mutate`, `isDirty`, `travel` | **state** (`docSnap`) |
-| `docDiff` | 38 | `(a: Map, b: Map) → [key, before, after][]` | What differs between two maps; null = not there | — / `mutate`, `isDirty`, tests | pure |
-| `docPatch` | 45 | `(ch, dir: 1\|-1) → void` | Write a list of changes into the open document: `1` takes the "after" column, `-1` the "before" one. Whatever is not in the list keeps its object | `dropCell` / `travel`, `docReset` | **state** |
-| `docReset` | 72 | `(map) → void` | Rebuild the document from a map, whatever state it is in now, and keep the view | `docPatch`, `keepView` / `mutate` (rollback), `travel` (failed step) | **state** |
-| `keepView` | 77 | `() → void` | The user stays where they are: `sel`, `vsel` and `curCig` are dropped only when they no longer exist | `cigById` / `docReset`, `travel` | **state** |
-| `mergeChanges` | 83 | `(a, b) → ch` | Two lists of changes as one: "before" of the first, "after" of the second; what ended up as it was is left out | — / `commit` | pure |
-| `mutate` [PUBLIC] | 94 | `(key: string\|null, fn: () → T, after?: () → void) → T` | **The single door for every data change — a transaction**: `fn` → `checkInvariants` → COMMIT the changes found by `docDiff` → redraw with `after` (default `renderAll`). `fn` throwing or breaking an invariant puts the document back, toasts, and rethrows; a call that changes nothing writes nothing | `curMap`, `docMap`, `docDiff`, `checkInvariants`, `commit`, `docReset`, `renderAll` / every mutator | **state**, **undo**, **DOM** |
-| `commit` | 103 | `(key, ch, before: Map) → void` | Write one history step. Edits with the same key extend the last step until typing pauses for more than `TYPE_GAP` = 3 s; typing something and removing it again leaves no step. Empties the redo stack | `addStep`, `mergeChanges`, `isDirty`, `docChanged` / `mutate` | **undo**, **state** (`dirty`, `cleanMap`) |
-| `addStep` | 114 | `(s) → void` | Push a step, keep the last `UNDO_MAX` = 200 | — / `commit`, `docOpened` | **undo** |
-| `isDirty` | 115 | `() → boolean` | Does the document differ from the file it was saved to or opened from? | `docDiff`, `curMap` / `commit`, `travel` | pure (reads state) |
-| `docChanged` | 117 | `() → void` | What must follow EVERY change of the document, wherever it comes from: hidden tabs become stale, a draft is scheduled, header buttons are updated | `markStale`, `draftSoon`, `docButtons` / `commit`, `travel`, `loadJSON`, `draftRestore` | **state**, **DOM** |
-| `docButtons` | 118 | `() → void` | Undo / Redo enabled while there are steps; red dot and tooltip on Save JSON while something is not in the file | `t` / `docChanged`, `applyStatic`, `saveJSON`, init | **DOM** |
-| `undo` [PUBLIC] | 123 | `() → void` | One step back | `travel` / `#bUndo`, Ctrl+Z | **state**, **DOM** |
-| `redo` [PUBLIC] | 124 | `() → void` | One step forward | `travel` / `#bRedo`, Ctrl+Y, Ctrl+Shift+Z | **state**, **DOM** |
-| `travel` | 125 | `(from, to, dir: 1\|-1) → void` | Shared by undo and redo. During a row drag: cancel the drag only. Otherwise apply one step, keep selection and cursor, and say in the toast where the change is when it is not on the open screen. A step that fails leaves the document as it was | `abortRowDrag`, `focusMark`, `docSwap`, `docPatch`, `keepView`, `checkInvariants`, `isDirty`, `elsewhere`, `docReset`, `docChanged`, `renderAll`, `msg` / `undo`, `redo` | **state**, **undo**, **DOM** |
-| `docNow` | 143 | `() → object` | The open document with everything that belongs to it (file name, unsaved flag, draft), after writing its pending draft | `draftFlush`, `serializeAll` / `docSwap`, `loadJSON`, `draftRestore` | writes the draft |
-| `docSwap` | 147 | `(d) → object` | Replace the open document by `d` and return the one that was open (undo / redo of opening a file) | `docNow`, `applyState` / `travel` | **state** |
-| `docOpened` | 155 | `(prev, file, old: boolean) → void` | Another document has just been loaded. If the previous one was unsaved it becomes a history step and its older steps stay; otherwise the history starts empty | `addStep` / `loadJSON`, `draftRestore` | **undo**, **state** |
-| `elsewhere` | 161 | `(ch) → string` | Names the tab (and the CIG) a step changed, only when nothing of it is on the open screen | `pageOnly`, `scenName`, `t` / `travel` | pure (reads state) |
-| `pageOnly` | 172 | `(c) → boolean` | The box changed only in fields that show on the printed page | — / `elsewhere` | pure |
-| `focusMark` | 178 | `() → () → void` | Remember the field being typed in (by id, by table row, or by container + position) and return a function that puts the cursor back after a redraw | — / `travel` | pure; the returned function: **DOM** (focus) |
+| `xesc` | 8 | `(s: any): string` | XML-escape; drops characters XML cannot hold (control characters, lone surrogates) and writes a line break as `&#10;` | `drawioXml`, `renderDPanel`, `renderDPage` | pure |
+| `drawioXml` | 15 | `(L: ChartLayout): string` | The visible chart as draw.io mxGraph XML: positions, colours, the data of each box as attributes, one line per person | `exportDrawio` | pure |
 
-## `04-model.js`
+### `core/excel.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Text to and from Excel: writing a cell, reading a pasted table, matching keys.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `nn` | 7 | `(dept,title,person: string, lv: LevelKey, parent: NodeId\|null, id?) → NodeId` | Create a node in `nodes` (not attached to any child list); presentation fields start blank (`hc:null, annot:'', desc:'', dx:0, wp:null`) | — / `addRoot`, `addChild`, `addSib` (`applyState` has its own `mk`) | **state** |
-| `addRoot` [PUBLIC] | 15 | `() → void` | New CC root (clears focus first) | `mutate`, `nn`, `select`, `msg` / `#bRoot` | **state**, **undo**, **DOM** |
-| `showNew` | 23 | `(id: NodeId) → void` | A box just added outside the focused branch would be invisible: clear the focus and say so (chart tab only) | `visibleSet`, `msg` / `addChild`, `addSib` | **state** (`focusId`) |
-| `addChild` [PUBLIC] | 24 | `(pid: NodeId) → void` | New child one level below parent; un-collapses parent; toasts when the parent's typed headcount gives way to the sum of its children | `mutate`, `nn`, `showNew`, `select`, `msg` / panel `#bChild` | **state**, **undo**, **DOM** |
-| `addSib` [PUBLIC] | 34 | `(id: NodeId) → void` | New sibling right after `id`, same level | `mutate`, `nn`, `showNew`, `select` / panel `#bSib` | **state**, **undo**, **DOM** |
-| `subCount` | 44 | `(id: NodeId) → number` | Subtree size incl. self | rec. / `delNode`, `nodeEl` (+N badge), `nodeMark` | pure |
-| `wipe` | 49 | `(id: NodeId) → void` | Recursively delete subtree from `nodes` | rec. / `delNode` | **state** |
-| `delNode` [PUBLIC] | 54 | `(id: NodeId) → void` | Delete box + subtree (confirm when it has children); clears focus/BMO refs, prunes vline imports and role boxes, and tells the user in ONE toast which groups lost their BMO, which role boxes / rule cells went and who now reports to someone else on the vertical tree; leaves a fading `.gone` copy of the box on the canvas | `confirm`, `mutate`, `wipe`, `pruneVlineOrphans`, `pruneNodeRoles`, `someNames`, `vname`, `msg` / panel `#bDel` | **state**, **undo**, **DOM** |
-| `someNames` | 78 | `(list: string[]) → string` | Names for a toast: up to 3 different ones, then "(+n)" | — / `delNode` | pure |
-| `moveSib` [PUBLIC] | 79 | `(id: NodeId, dir: ±1) → void` | Reorder among siblings; on the printed page it swaps with the nearest sibling of the same kind (stacked / spread), so a click always has a visible effect | `mutate` / panel `◀▶` | **state**, **undo**, **DOM** |
-| `setT` [PUBLIC] | 88 | `(id: NodeId, t: LevelKey) → void` | Change level; raises descendants below new level (invariant child ≥ parent) | `mutate`, `msg` / panel `#fT` change | **state**, **undo**, **DOM** |
-| `toggleStar` [PUBLIC] | 102 | `(id: NodeId) → void` | Toggle ★ BMO flag | `mutate` / panel `#fStar` | **state**, **undo**, **DOM** |
-| `setBranch` [PUBLIC] | 104 | `(id: NodeId, kind: ''\|'VH'\|'SM'\|'BO'\|'IT'\|'AC') → void` | Set branch mark (many boxes may share one kind) | `mutate` / panel `#fBr` change | **state**, **undo**, **DOM** |
-| `hasStarBelow` | 106 | `(id: NodeId) → boolean` | Any ★ box strictly below `id`? (gates the "BMO below approves" checkbox) | rec. walk / `chipEl` | pure |
-| `isAncestor` | 119 | `(a: NodeId, b: NodeId) → boolean` | Is `a` an ancestor of `b`? | — / `toggleCollapse` | pure |
-| `toggleCollapse` [PUBLIC] | 124 | `(id: NodeId) → void` | Collapse/expand children; clears focus if it would hide it | `isAncestor`, `mutate`, `msg` / panel `#bClps`, node `+N` badge | **state**, **undo**, **DOM** |
-| `setFocus` [PUBLIC] | 132 | `(id: NodeId) → void` | Focus a branch (auto-expands ancestors), scroll it into view | `mutate`, `scrollNodeIntoView` / panel `#bFocus` | **state**, **undo**, **DOM** |
-| `clearFocus` [PUBLIC] | 140 | `() → void` | Unfocus, keep former focus box in view | `mutate`, `scrollNodeIntoView` / panel, `#bUnfocus` | **state**, **undo**, **DOM** |
-| `scrollNodeIntoView` | 146 | `(id: NodeId) → void` | Center a box in the viewport (zoom-aware) | `layout`, `syncMiniView` / `setFocus`, `clearFocus` | **DOM** (scroll) |
-| `select` [PUBLIC] | 158 | `(id: NodeId\|null, focusInput?: boolean) → void` | Select box. Delegates to `dSelect` in the doc module. Otherwise surgical path (patch classes + flash) if box already on canvas — avoids hover "bounce"; brand-new boxes queue a `pop` and get a full render | `applySelDom`, `renderPanel` **or** `renderAll` / node click, add*, canvas bg click | **state** (`sel`), **DOM** |
-| `applySelDom` | 166 | `() → void` | Patch `.sel` on canvas nodes and minimap rects in place, then replay `.flash` on the selected node | — / `select` | **DOM** |
-| `visibleSet` | 176 | `() → Set<NodeId>` | Boxes visible under focus ∩ collapse rules | rec. walks / `layout` | pure |
-| `layout` | 200 | `(dim?: {bw,bh,gx,gy,pad,all}) → {vis:Set, row:Map, pos:Map, keys:[]}` | Pure layout: rows = (level, layer-k); pass1 assigns rank/layer, pass2 packs X by subtree, converts to units. `dim` overrides box size/gaps (doc module passes mm) and `all` ignores focus/collapse | inner `pass1`, `pass2`; `visibleSet`, `rnum` / `refreshView`, `scrollNodeIntoView`, `tsv`, `copyTable`, `exportDrawio`, `renderTab`, `applyTblCollapsed` | pure |
-| `keyLabel` | 248 | `(kk: {r,k}) → string` | Row header label `T1` / `T1 (2)` | — / `buildGrid` | pure |
-| `hcOf` | 254 | `(id: NodeId) → number` | Headcount roll-up: a leaf box is its own entered number (blank = 1); a box with children is 1 + Σ children | rec. / org panel, doc panel, `buildDocSvg` | pure |
-| `setHc` [PUBLIC] | 259 | `(id: NodeId, v: string\|number) → void` | Set a leaf box's own headcount (blank clears) | `mutate`, `refreshView` / panel `#fHc`, `#dfHc` | **state**, **undo**, **DOM** |
+| `q` | 8 | `(s: any): string` | TSV cell for Excel: quotes tabs/newlines/quotes; prefixes `'` when the cell starts with `=`, `+`, `-`, `@` so spreadsheets treat it as text (formula-injection guard). Single choke point for every copy path | `tsv`, `groupsTsv`, `fcsTsv`, `flowTsv` | pure |
+| `unguard` *local* | 16 | `(c: string): string` | Inverse of the export formula guard: drop one leading apostrophe before = + - @ | `parsePaste` | pure |
+| `isHeaderRow` | 21 | `(row: string \| string[]): boolean` | Guess only: header when the first cell EXACTLY matches a real label (the labels the Copy buttons write in both languages, "Mã", "Code", "Mã FC", "FC code"); "FC 001", "ID", "FC", "FCG" are data. The checkbox next to the paste box shows the guess and overrides it | `parsePaste`, `wirePaste` | pure |
+| `parsePaste` | 32 | `(txt: string, header?: boolean): string[][]` | Pure quote-aware TSV parser (Excel / app export): `""` escapes, tabs and newlines inside quotes belong to the cell, CRLF, trailing empty cells; strips the export formula guard (also after whitespace); an unclosed quote throws with its line number; `header` true/false is the user's checkbox decision, undefined = guess with `isHeaderRow` | `paste` | pure |
+| `normKey` | 61 | `(v: any): string` | Matching key: Unicode NFC, zero-width characters removed, any whitespace (hard spaces too) collapsed, trimmed, lower-case | `signerKey`, `multiIndex`, `adoptCode`, `mergeGroupRows`, `mergeFcRows`, `renderGroups`, `renderFcs` and 1 more | pure |
+| `multiIndex` | 66 | `<T>(list: readonly T[], keyFn: (x: T) => any): Map<string, T[]>` | Key → ARRAY of matching items (auto-assign only when exactly one). A Map, so names like "constructor" cannot hit inherited properties | `ruleIssues`, `mergeGroupRows`, `mergeFcRows` | pure |
 
-## `04a-redraw.js`
+### `core/file.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Document ↔ JSON file: writing, checking, upgrading older files.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `sv` | 8 | `(name, attrs?, parent?) → SVGElement` | Create an SVG element with attributes, optionally appended | — / `renderCanvas`, `renderMinimap`, print page | pure (creates el) |
-| `put` | 15 | `(el, k, v) → void` | Set an attribute only when its value differs | — / renderers | **DOM** |
-| `keyed` | 20 | `(host, keys, mark, make) → Map<key, {el}>` | Children of `host` kept by key. `mark(k)` = everything that decides how the element looks: same mark as last time → same element, otherwise `make(k)`. Missing keys are removed, DOM order = `keys`, foreign children are left alone, a language change rebuilds all | — / `renderCanvas`, `renderMinimap`, `buildDocSvg`, `renderFlowResult`, `winTable` | **DOM** |
-| `putClass` | 37 | `(el, base, anim) → void` | Class of a kept element plus a one-shot animation class, restarted when it is already there | `put` / `renderCanvas`, `buildDocSvg` | **DOM** |
-| `tableFrame` | 43 | `(host, cls, head: string[], width: (i) → string) → <table>` | Empty scrolling table with fixed columns and one header row | — / `renderTable`, `renderFlowResult` | **DOM** |
-| `winTable` | 57 | `(tbodyId, {attr, cols, row}) → {set, drop, row}` | A long input table. Above `WIN_MIN` = 200 rows only the rows in view (plus `WIN_SPARE` = 16 on each side) exist, the rest are gap rows of the right height; the row holding the cursor always stays. `set(list)` shows a list, `drop(item)` removes one row, `row(id)` scrolls to a row and returns it (null when it is not listed or the table is hidden) | `keyed` / `grpWin`, `fcWin` (08-flow) | **DOM**, listeners |
+| `ser` *local* | 13 | `(id: string): object` | Recursively serialize an org subtree (presentation fields only when set) | `serializeAll` | pure |
+| `vser` *local* | 30 | `(id: string): object` | Recursively serialize a vertical-line subtree (imported nodes keep only `orgId`) | `serializeAll` | pure |
+| `serializeAll` | 35 | `(): object` | Whole document as plain JSON (schema `v: SCHEMA_V` = 12) | `draftWrite`, `saveJSON`, `docNow` | pure |
+| `hasOwn` *local* | 44 | `(o: object, k: PropertyKey): boolean` | Own-property test for lookups keyed by data from a file ("constructor" is not a paper size) | `cleanDoc` | pure |
+| `list` *local* | 46 | `(v: any): any[]` | The value when it is an array, else `[]`: a file may hold anything | `readDoc` | pure |
+| `cleanDoc` | 49 | `(src: any, lang: Lang): PageSetup` | Validate the page settings of a file field by field (table lookups through `hasOwn`); anything missing or of the wrong type falls back to the default. The logo is never truncated | `readDoc` | pure |
+| `readDoc` | 73 | `(d: any, lang: Lang): { doc: Doc, dropped: string[], old: boolean }` | **The only validator.** JSON of a file, a draft or a history step as a complete document, or a `DataError` naming what is wrong and where. Upgrades older shapes (`vh` → `br`, a single `ruleGrid`, no `cigs`, no `doc`; before v12: `pdBelow` ticks → `self` flags, full CIG copies → differences only), gives missing ids a new one, refuses duplicate ones, raises children below their parent's level, drops broken references and lists them in `dropped`. Never touches the open document. Inner `idIn`, `mk`, `cleanGrid`, `cleanFamily`, `vmk` | `applyState` | pure |
+| `diffGrid` *local* | 267 | `(grid: Grid, common: Grid): Grid` | Before v12 a CIG kept a full copy of the Common table: keep only the cells that differ; a cell the CIG had removed becomes "No such step", so results stay the same | `readDoc` | pure |
 
-## `05-org-render.js`
+### `core/flow.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+FC groups and Fund Centers: commands, and merging pasted lists.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `nodeEl` | 5 | `(id: NodeId) → <div>` | One box of the canvas (level colour, ★, branch badge, texts, +N collapsed pill), without its position and state classes; wires click / double click → `select`, pill → `toggleCollapse` | `cellText`, `segLabel`, `subCount` / `renderCanvas` | pure (creates el) |
-| `nodeMark` | 25 | `(id: NodeId) → string` | Everything `nodeEl` reads: while it is the same, the box keeps its element | `subCount` / `renderCanvas` | pure |
-| `renderCanvas` | 29 | `(L: Layout) → void` | The canvas: one SVG path per connector and one `.node` per visible box, both kept between draws; position, `.sel` and one-shot animation classes are patched on the kept elements. Sets world size + zoom + minimap | `keyed`, `nodeMark`, `nodeEl`, `putClass`, `takeAnim`, `applyZoomView`, `renderMinimap` / `renderTab`, `refreshView` | **DOM**, **state** (`worldW/H`) |
-| `renderPanel` | 67 | `() → void` | Right panel: empty hint or full edit form (3 fields, level incl. ĐB, headcount, ★, branch, actions); wires all input/button handlers | `t`, `tf`, `rnum`, `segLabel`; handlers call `mutate`, `setT`, `toggleStar`, `setBranch`, `toggleCollapse`, `setFocus`/`clearFocus`, `addChild`, `addSib`, `moveSib`, `delNode`, `refreshView` / `select`, `renderTab` | **DOM** |
-| `paths` | 125 | `(vis: Set) → Node[][]` | All root→leaf visible paths (one table row each); inner `dfs` | rec. / `buildGrid` | pure |
-| `buildGrid` | 137 | `(L: Layout) → {header:[], rows:[][]}` | Hierarchy table as a grid; `—` marks pass-through levels | `paths`, `keyLabel`, `cellText` / `renderTable`, `tsv` | pure |
-| `renderTable` | 154 | `(L: Layout) → void` | Hierarchy table with fixed-width columns. The frame is rebuilt only when the columns change; otherwise only cells with a different text are written, so the scroll position stays. Draws nothing while the section is collapsed | `buildGrid`, `tableFrame` / `renderTab`, `refreshView`, `applyTblCollapsed` | **DOM** |
-| `renderTab` | 175 | `(which: 'org'\|'vline'\|'rules'\|'flow', opened?: boolean) → void` | Draw one flow-module tab and clear its stale flag; `opened` = it has just been opened, so the result rows rise one after another | `layout`, `renderCanvas`, `renderPanel`, `renderTable`, `renderVline`, `renderVPanel`, `renderRules`, `renderFlow` / `renderAll`, `showTab` | **DOM**, **state** (`staleTabs`, `sel`) |
-| `renderAll` [PUBLIC] | 188 | `() → void` | **Master re-render**: mark every tab stale, then draw only the open module / tab (the others are drawn when opened) | `markStale`, `renderDocAll`, `renderTab` / `mutate` (default), `travel`, `loadJSON`, `setLang`, init | **DOM**, **state** (`staleTabs`) |
-| `refreshView` | 194 | `() → void` | Light redraw while typing in the panel: chart and hierarchy table, or the printed page. The panel holding the cursor is not touched; the other tabs become stale | `markStale`, `layout`, `renderCanvas`, `renderTable`, `renderDoc` / panel field `oninput`, `setHc` | **DOM** |
+| `newGroup` | 7 | `(code?: string, name?: string, cbqlns?: string \| null): FcGroup` | Append a group and return it | `mergeGroupRows`, `mergeFcRows`, `addGroup` | **doc** |
+| `newFc` | 13 | `(code?: string, name?: string, groupId?: string \| null): Fc` | Append a Fund Center and return it | `mergeFcRows`, `addFc` | **doc** |
+| `setGroup` | 19 | `<K extends keyof FcGroup>(id: string, field: K, v: FcGroup[K]): void` | Write one field of a group | `editGroup` | **doc** |
+| `setFc` | 21 | `<K extends keyof Fc>(id: string, field: K, v: Fc[K]): void` | Write one field of a Fund Center | `editFc` | **doc** |
+| `removeGroup` | 23 | `(id: string): void` | Remove a group; its Fund Centers stay, without a group | `delGroup` | **doc** |
+| `removeFc` | 28 | `(id: string): void` | Remove a Fund Center | `delFc` | **doc** |
+| `adoptCode` *local* | 36 | `(byCode: Map<string, FcGroup[]>, byName: Map<string, FcGroup[]>, name: string, code: string): FcGroup` | The only group with this name that has NO code yet takes the code Excel gives for it, instead of a second group being created | `mergeGroupRows`, `mergeFcRows` | **doc** |
+| `mergeGroupRows` | 46 | `(rows: string[][]): { added: number, updated: number, notes: PasteNote[] }` | Merge pasted FCG rows: same code updates in place (`adoptCode` for a same-name group without a code); BMO matched by ★ person name only when unique; an unresolved name keeps the current BMO on an update and leaves a new row blank. What needs a second look comes back as data in `notes` (texts: `noteText`) | `importGrpPaste` | **doc** |
+| `mergeFcRows` | 78 | `(rows: string[][]): { added: number, updated: number, moved: number, groups: number, notes: PasteNote[] }` | Merge pasted FC rows (code, name, group name, optional group code). The FC code is the identity: an existing code updates its row, blank cells keep the old value. Group by code when given (an unknown code is a new group, never another group with the same name), else by name; ambiguous → the old group is kept and noted; the same code twice with two groups → the later row wins and is noted. Inner `addGroup`, `findGroup` | `importPaste` | **doc** |
 
-## `06-export.js`
+### `core/history.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+The document as key → JSON text: what changed, and putting it back.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `q` | 6 | `(s: any) → string` | TSV cell for Excel: quotes tabs/newlines/quotes; prefixes `'` when the cell starts with `=`, `+`, `-`, `@` so spreadsheets treat it as text (formula-injection guard). Single choke point for every copy path | — / `tsv`, `flowTsv`, `#bCopyGrp`, `#bCopyFc` | pure |
-| `tsv` | 11 | `() → string` | Hierarchy table as TSV | `buildGrid`, `layout`, `q` / `copyTable` | pure |
-| `copyText` | 17 | `(txt: string, okMsg: string) → void` | Clipboard write with `execCommand` fallback (a `false` return counts as failure → blocked toast); inner `ok`, `fb` | `navigator.clipboard`, `msg` / `copyTable`, `copyFlowTable`, `#bCopyGrp`, `#bCopyFc` | **CB**, **DOM** (temp textarea) |
-| `copyTable` [PUBLIC] | 32 | `() → void` | Copy hierarchy TSV with hidden-count note | `layout`, `tsv`, `copyText`, `tf` / `#bCopy` | **CB** |
-| `dl` | 38 | `(blob: Blob, name: string) → void` | Trigger a browser download | — / `saveJSON`, `exportDrawio` | **DL** |
-| `ser` | 43 | `(id: NodeId) → object` | Recursively serialize an org subtree (presentation fields only when set) | rec. / `serializeAll` | pure |
-| `saveJSON` [PUBLIC] | 62 | `() → void\|Promise` | Save the document. Chrome / Edge: save dialog (`showSaveFilePicker`, suggests the last name and folder); `dirty` is cleared only after the file is written AND nothing changed meanwhile; closing the dialog or a write error leaves it unsaved and says so. Other browsers, or when the dialog is not allowed: download. Once saved, the draft is deleted | `serializeAll`, `dl`, `draftWrite`, `docButtons`, `msg` / `#bSave` | **DL** / file, **state** (`dirty`, `docFile`) |
-| `applyState` | 87 | `(d: object) → {dropped, old}  (throws)` | Validate + load a whole document; migrates legacy shapes (`vh`→`br`, `ruleGrid`→`ruleGrids['']`, missing `cigs` → `defaultCigs()`, missing `doc` → defaults; before v12: role-box `pdBelow` → `self` flags in every cell using it, full CIG copies → differences only), regenerates broken ids, prunes orphan refs, validates presentation fields (`cleanWp`). Inner: `scan`, `genId`, `cleanWp`, `mk`, `cleanGrid`, `cleanFamily`, `vmk` | `rnum`, `seedRules` (legacy), `defaultCigs`, `diffGrid`, `tidyCell` / `loadJSON`, `docSwap`, `draftRestore` | **state** (replaces all) |
-| `diffGrid` | 265 | `(grid, common) → Grid` | Before v12 a CIG kept a full copy of the Common table: keep only the cells that differ; a cell the CIG had removed becomes "No such step", so results stay the same | `gridCell`, `sameCell` / `applyState` | pure |
-| `loadJSON` [PUBLIC] | 273 | `(file: File) → void` | Read file → parse → `applyState` → `docOpened` → render. An unsaved document that was open stays as an undo step. A rejected file shows the reason and changes nothing; dropped references, and cells where "Others" now covers more branches (`restGains`), are counted in the toast; warns when the file's `v` is newer than `SCHEMA_V` | `docNow`, `applyState`, `docOpened`, `docChanged`, `renderAll`, `msg` / `#fileIn` change | **state**, **DOM** |
-| `xesc` | 292 | `(s: any) → string` | XML-escape; drops characters XML cannot hold (control characters, lone surrogates) and writes a line break as `&#10;` | — / `exportDrawio`, `renderDPanel`, `renderDPage` | pure |
-| `exportDrawio` [PUBLIC] | 297 | `() → void` | Build draw.io mxGraph XML of current view (positions, colors, custom attrs; several people = several lines) and download | `layout`, `xesc`, `dl`, `msg` / `#bDrawio` | **DL** |
+| `docMap` | 12 | `(): Map<string, string>` | The whole document as key → JSON text (one key per box, group, FC, role box, CIG, rule cell, page setting…; list in the file header). A new kind of data must be added here and in `docPatch`, or it has no undo | `curMap`, `mutate` | pure (reads the document) |
+| `docDiff` | 32 | `(a: Map<string, string>, b: Map<string, string>): Change[]` | What differs between two maps; null = not there | `mutate`, `isDirty` | pure |
+| `docPatch` | 40 | `(ch: Change[], dir: 1 \| -1): void` | Write a list of changes into the open document: `1` takes the "after" column, `-1` the "before" one. Whatever is not in the list keeps its object | `docReset`, `travel` | **doc** |
+| `docReset` | 71 | `(map: Map<string, string>): void` | Rebuild the document from a map, whatever state it is in now | `restore` | **doc** |
+| `mergeChanges` | 77 | `(a: Change[], b: Change[]): Change[]` | Two lists of changes as one: "before" of the first, "after" of the second; what ended up as it was is left out | `commit` | pure |
+| `placeOf` | 86 | `(c: Change): { tab: View['tab'] \| 'doc', cig: string \| null }` | Which screen shows this change (a tab, or `doc` for the printed page), and which rule table when it is a rule cell | `elsewhere` | pure |
+| `pageOnly` *local* | 94 | `(c: Change): boolean` | The box changed only in fields that show on the printed page | `placeOf` | pure |
 
-## `06a-draft.js`
+### `core/org.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+The org tree: reading it, positions of the boxes on the chart tab, commands that change it.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `draftStore` | 13 | `(mode, fn: (store) → IDBRequest) → Promise` | Run one request on the draft store (IndexedDB `orgbuilder` / `drafts`), opening it the first time; writes are committed at once because the page may close right after | `indexedDB` / `draftWrite`, `draftDrop`, `draftOffer` | **I/O** (IndexedDB) |
-| `draftFail` | 27 | `() → void` | Drafts cannot be written: switch them off and say so once | `msg` / `draftWrite`, `draftDrop` | **state** (`draftOff`), **DOM** |
-| `draftLock` | 31 | `(id) → string` | Name of the Web Lock a tab holds for its draft as long as it is open | — / `draftHold`, `draftOffer` | pure |
-| `draftSoon` | 32 | `() → void` | Schedule a write, at most one per second | `draftWrite` / `docChanged` | timer |
-| `draftFlush` | 33 | `() → Promise` | Write now what is scheduled: the tab is being hidden or closed, or another document is about to be opened | `draftWrite` / `docNow`, `visibilitychange`, `beforeunload` | **I/O** |
-| `draftWrite` | 34 | `() → Promise` | Write the unsaved document as this tab's draft; when nothing is unsaved, delete the draft instead | `serializeAll`, `draftHold`, `draftStore`, `draftDrop`, `draftFail` / `draftSoon`, `draftFlush`, `saveJSON`, `draftRestore` | **I/O**, **state** (`draftId`) |
-| `draftHold` | 42 | `(id) → void` | Hold the lock of a draft, so other tabs know somebody is working on it | `navigator.locks`, `draftLock` / `draftWrite` | lock |
-| `draftDrop` | 45 | `(id) → Promise` | Delete a draft and release its lock | `draftStore`, `draftFail` / `draftWrite`, `draftOffer`, `draftRestore`, `draftDiscard` | **I/O** |
-| `draftOffer` | 49 | `() → Promise` | When the app opens: drafts that no open tab holds were left behind → offer them (the 10 latest; older ones are deleted) | `draftStore`, `draftLock`, `draftDrop`, `renderDrafts` / init | **I/O**, **DOM** |
-| `renderDrafts` | 59 | `() → void` | The card with one line per draft: name, size, time, Restore / Discard | `tf`, `draftWhen`, `draftRestore`, `draftDiscard` / `draftOffer`, `draftRestore`, `draftDiscard`, `applyStatic`, `#draftLater` | **DOM** |
-| `draftWhen` | 73 | `(d: Date) → string` | Time of a draft in the UI language | — / `renderDrafts` | pure |
-| `draftRestore` | 79 | `(d) → void` | Open a draft in this tab, still unsaved and as a new draft; the old one is deleted only after the new one has been written. Work that was open and unsaved stays as an undo step | `docNow`, `applyState`, `docOpened`, `draftWrite`, `draftDrop`, `docChanged`, `showModule`, `renderAll`, `msg` / card button | **state**, **I/O**, **DOM** |
-| `draftDiscard` | 91 | `(d) → void` | Delete a draft after a confirmation | `confirm`, `draftDrop`, `renderDrafts` / card button | **I/O**, **DOM** |
+| `subCount` | 9 | `(id: string): number` | Subtree size incl. self | `delNode`, `nodeEl`, `nodeMark` | pure |
+| `isAncestor` *local* | 15 | `(a: string, b: string): boolean` | Is `a` an ancestor of `b`? | `foldNode` | pure |
+| `hasStarBelow` | 22 | `(id: string \| null): boolean` | Any ★ box strictly below `id`? (gates the "BMO below approves" checkbox) | `chipEl` | pure |
+| `hcOf` | 37 | `(id: string): number` | Headcount roll-up: a leaf box is its own entered number (blank = 1); a box with children is 1 + Σ children | `renderPanel`, `buildDocSvg`, `renderDPanel` | pure |
+| `siblings` *local* | 43 | `(n: Frozen<OrgNode>): readonly string[]` | The list a box stands in: its parent's children, or the roots | `nextSib` | pure |
+| `visibleSet` | 45 | `(): Set<string>` | Boxes visible under focus ∩ collapse rules | `layout`, `unfocusFor` | pure |
+| `layout` | 70 | `(): ChartLayout` | Position of every visible box, in px: one row per level (and per depth inside a level), columns packed by subtree. Inner `pass1`, `pass2` | `copyTable`, `exportDrawio`, `tsv`, `applyTblCollapsed`, `drawOrg`, `redrawBoxes`, `scrollNodeIntoView` | pure |
+| `keyLabel` | 123 | `(kk: { r: number, k: number }): string` | Row header label `T1` / `T1 (2)` | `buildGrid` | pure |
+| `paths` | 128 | `(vis: Set<string>): Frozen<OrgNode>[][]` | All root→leaf visible paths (one table row each); inner `dfs` | `buildGrid` | pure |
+| `siblingsW` *local* | 145 | `(n: Frozen<OrgNode>): string[]` | The same list, to change its order | `newSib`, `moveNode`, `removeNode` | pure |
+| `nn` | 147 | `(dept: string, title: string, person: string, lv: Level, parent: string \| null, id?: string): string` | Create a box in `nodes`, not yet in any child list; the fields for the printed page start blank | `newRoot`, `newChild`, `newSib` | **doc** |
+| `newRoot` | 154 | `(): string` | New top box (level CC); shows the whole chart again, or the new box would be hidden | `addRoot` | **doc** |
+| `newChild` | 160 | `(pid: string): string` | New last child, one level below the parent; unfolds the parent | `addChild` | **doc** |
+| `newSib` | 166 | `(id: string): string` | New box right after this one, same level, same parent | `addSib` | **doc** |
+| `unfocusFor` | 172 | `(id: string): boolean` | When this box lies outside the branch being shown alone, show the whole chart again; true = it did | `showNew` | **doc** |
+| `setNode` | 178 | `(id: string, field: keyof OrgNode, v: any): void` | Write one field of a box: department in capitals, headcount a whole number ≥ 0 or null | `editNode`, `toggleStar`, `setBranch`, `setRowShift` | **doc** |
+| `setLevel` | 184 | `(id: string, lv: Level): number` | Change the level; boxes below that would rank above their parent are raised with it. Returns how many | `setT` | **doc** |
+| `nextSib` | 199 | `(id: string, dir: Dir, sameKind?: boolean): number` | Index of the sibling a box would swap with, −1 when there is none; `sameKind` skips siblings of the other kind (stacked / spread) | `moveNode`, `moveSib` | pure |
+| `moveNode` | 205 | `(id: string, dir: Dir, sameKind?: boolean): void` | Swap with that sibling | `moveSib` | **doc** |
+| `foldNode` | 210 | `(id: string): boolean` | Fold or unfold a branch; true = the branch being shown alone was folded away, so the whole chart is shown again | `toggleCollapse` | **doc** |
+| `focusOn` | 217 | `(id: string \| null): void` | Show one branch alone (null = the whole chart), unfolding the boxes above it | `setFocus`, `clearFocus` | **doc** |
+| `wipe` *local* | 222 | `(id: string): void` | Delete a box and everything below it from `nodes` | `removeNode` | **doc** |
+| `removeNode` | 229 | `(id: string): { groups: FcGroup[], moved: Frozen<VNode>[], roles: { boxes: number, cells: number } }` | Delete a branch and every reference to it. Returns what else changed: groups that lost their BMO, people who now report to someone else on the vertical tree, role boxes and rule cells that went | `delNode` | **doc** |
 
-## `07-vline.js`
+### `core/page.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+The printed page: paper size, place of every box and connector, in mm.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `vlayout` | 5 | `() → Map<VNodeId,{x,y}>` | Depth-based tidy tree layout (leaves packed L→R, parents centered); inner `walk` | rec. / `renderVline` | pure |
-| `renderVline` | 22 | `() → void` | Full rebuild of vline canvas: connectors, node divs (cyan = manual global, paper = imported w/ ★ tag), refresh import picker | `vlayout`, `vdisp`, `fillVImportPick`; wires click → `vselect` / v* mutations, `renderTab` | **DOM** |
-| `vselect` [PUBLIC] | 67 | `(id: VNodeId\|null) → void` | Surgical selection on vline canvas (patch classes only) + panel | `renderVPanel` / node click, bg click, v* mutations | **state** (`vsel`), **DOM** |
-| `renderVPanel` | 74 | `() → void` | Vline right panel: empty hint or 3 fields (disabled when imported) + actions; wires handlers | `vdisp`; handlers → `mutate`, `patchVNodeText`, `vAdd`, `vAddSib`, `vMove`, `vDel` / `vselect`, `renderTab` | **DOM** |
-| `patchVNodeText` | 106 | `(n: VNode) → void` | Patch one vline box's text in place while typing (keeps input focus) | `vdisp` / `renderVPanel` field handlers | **DOM** |
-| `vnn` | 116 | `(dept,title,person, orgId, parent) → VNodeId` | Create vnode in `vnodes` | — / `vAddRoot`, `vAdd`, `vAddSib`, `vImport` | **state** |
-| `vAddRoot` [PUBLIC] | 123 | `() → void` | New manual global-person root | `mutate`, `vnn` / `#bVRoot` | **state**, **undo**, **DOM** |
-| `vAdd` [PUBLIC] | 127 | `(pid) → void` | New manual child | same / vpanel `#vbChild` | **state**, **undo**, **DOM** |
-| `vAddSib` [PUBLIC] | 131 | `(id) → void` | New manual sibling after `id` | same / vpanel `#vbSib` | **state**, **undo**, **DOM** |
-| `vMove` [PUBLIC] | 141 | `(id, dir: ±1) → void` | Reorder among siblings | `mutate` / vpanel `◀▶` | **state**, **undo**, **DOM** |
-| `vSubCount` | 148 | `(id) → number` | Subtree size | rec. / `vDel` confirm | pure |
-| `vDel` [PUBLIC] | 152 | `(id) → void` | Delete vnode subtree (confirm if children); inner `rm` | `vdisp`, `mutate` / vpanel `#vbDel` | **state**, **undo**, **DOM** |
-| `fillVImportPick` | 169 | `() → void` | Import dropdown = ★ boxes not yet on the tree | `starredNodes`, `dispName` / `renderVline` | **DOM** |
-| `vImport` [PUBLIC] | 185 | `() → void` | Import selected ★ box as child of `vsel` (guards: valid pick + parent selected); the parent stays selected so several people can be imported under it | `msg`, `mutate`, `vnn`, `animNextBox` / `#bVImport` | **state**, **undo**, **DOM** |
-| `vname` | 195 | `(v: VNode) → string` | Short name of a vertical-line node for messages: person → title → dept → "(empty)" | `vdisp`, `t` / `delNode` | pure |
-| `pruneVlineOrphans` | 197 | `() → VNode[]` | Remove imported vnodes whose org box was deleted; reattach their children to the grandparent. Returns the remaining vnodes whose superior changed | — / `delNode` | **state** |
+| `docPageSize` | 8 | `(): { w: number, h: number }` | Page size in mm from paper and orientation | `applyDZoom`, `dFitScale`, `buildDocSvg`, `setPrintPage`, `docPdf` | pure |
+| `rowPitch` | 12 | `(): number` | Row pitch in mm = fixed box height + row gap | `docLayout`, `moveRowDrag`, `buildDocSvg` | pure |
+| `docLayout` | 21 | `(drag?: { id: string, shift: number } \| null): PageLayout` | Shelf layout, independent of the texts: every box has the same height and sits on an integer row (child = parent + 1; stacked siblings on consecutive rows; `rowShift` pushes a box and everything below it down). Columns from a memoised tidy tree: spread children side by side, `stack` children in one column (leftmost when spread siblings exist, hanging under the parent otherwise); the spine of a stacked column stands left of the WHOLE column (`pos.spineX`). Inner `assignRows`, `measure`, `place` | `buildDocSvg` | pure |
+| `docEdges` | 82 | `(id: string, pos: PageLayout['pos']): { pts: number[][], arrow?: boolean }[]` | Connectors of one parent: straight drop for a single centred child, else a vertical from the parent down to a bus placed just above the topmost child row (so pushed-down rows never drag the bus through the header blocks) + drops; stacked column fed by a vertical spine (from the bus, or from the parent's left edge when it has no spread children) with an arrowed stub into each box | `buildDocSvg` | pure |
+| `setPage` | 120 | `(path: string, v: any): void` | Write one page setting by path (`header`, `code.date`, `show.legend`…) | `docSet`, `setLang` | **doc** |
+| `newNote` | 124 | `(): void` | New note with the first free letter | `addNote` | **doc** |
+| `setNote` | 130 | `(i: number, field: 'key' \| 'text', v: string): void` | Write the letter (up to 3 characters) or the text of a note | `editNote` | **doc** |
+| `removeNote` | 132 | `(i: number): void` | Remove a note | `delNote` | **doc** |
 
-## `08-flow.js`
+### `core/rules.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Role boxes, rule cells of Common and of each CIG, and the commands that change them.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `refreshFlowResultSoon` | 9 | `() → void (debounced 150 ms)` | Debounced `renderFlowResult` for typing paths | `renderFlowResult` / row inputs, vline edits, `groupRow`, `fcRow`, `renderCigs`, `renderRolePalette` | **DOM** (delayed) |
-| `starredNodes` | 11 | `() → Node[]` | All ★ boxes | — / group row, grp paste, `fillVImportPick` | pure |
-| `roleById` | 16 | `(rid: string) → RoleBox\|pseudo\|null` | Resolve role-box id; `'vline'` and `'none'` return the two fixed pseudo boxes | — / `dropRole`, `chipEl` | pure |
-| `roleBoxText` | 22 | `(rb) → string` | Full multi-line text of a role box (fixed / node-linked / free) | `roleText`, `t` / `stepText`, `chipTip` | pure |
-| `rolePair` | 33 | `(rb) → {t, p}` | Title+person pair for chips/palette | `t` / `chipEl`, `patchRoleChips`, `renderRolePalette`, `roleBoxName` | pure |
-| `roleBoxName` | 44 | `(rb) → string` | Short name (title part) | `rolePair` / palette, `deleteRole` confirm | pure |
-| `stepText` | 46 | `(S, r) → string` | Text of one resolved step: approver, "—" (no such step), or what is missing | `roleText`, `roleBoxText`, `vdisp`, `t`, `tf` / `renderFlowResult`, `flowTsv`, `issueView` | pure |
-| `whyText` | 61 | `(S, r) → string` | Why this approver (or why none): Common or own rule, branch and the box that carries it, scope used, delegation | `segLabel`, `cigCode`, `dispName`, `t`, `tf` / `explainCell` | pure |
-| `renderFlow` | 81 | `(animate?: boolean) → void` | Draw the whole flow tab (groups, FCs, counts, result); rows and result blocks that did not change keep their elements. `animate` staggers the result rows (tab just opened) | `renderGroups`, `renderFcs`, `updateGroupCounts`, `renderFlowResult` / `renderTab` | **DOM** |
-| `groupLabel` | 84 | `(g) → string` | `"CODE · Name"` label | `t` / options, result heads | pure |
-| `setOptions` | 85 | `(sel, list: [value, text][], value) → void` | Fill a dropdown, only when the list differs from what is there | — / `fillGroupSelect`, `fillBmoSelect` | **DOM** |
-| `fillGroupSelect` | 96 | `(sel: HTMLSelectElement, groupId: string\|null, full: boolean) → void` | Group dropdown of one FC row: compact (no group + the chosen one) by default, full list while in use — keeps the DOM at F + G options instead of F × G | `setOptions`, `groupLabel` / `fcRow` | **DOM** |
-| `fillBmoSelect` | 100 | `(sel, g, full: boolean) → void` | BMO dropdown of one group row, compact in the same way; a BMO that lost its ★ is shown as such | `setOptions`, `starredNodes`, `dispName` / `groupRow` | **DOM** |
-| `lazySelect` | 107 | `(sel, fill: (full: boolean) → void) → void` | Load the full list when the dropdown is clicked or reached with Tab, compact it again on blur | — / `groupRow`, `fcRow` | **DOM** (listeners) |
-| `patchGroupOptionLabels` | 112 | `(g) → void` | Patch this group's label in every FC dropdown that currently holds it | `groupLabel` / group row inputs | **DOM** |
-| `cellOf` | 118 | `(tr, tag) → Element` | Append a cell holding one element of this kind | — / `inputOf`, `delOf`, `groupRow`, `fcRow` | **DOM** |
-| `inputOf` | 119 | `(tr, placeholder, key, obj, field, after) → <input>` | A cell to type in, bound to `obj[field]` through `mutate` | `cellOf`, `mutate` / `groupRow`, `fcRow` | **DOM** (listener) |
-| `delOf` | 124 | `(tr, tip, go) → void` | The ✕ cell of a row | `cellOf` / `groupRow`, `fcRow` | **DOM** (listener) |
-| `setVal` | 125 | `(input, v) → void` | Write a value only when it differs: writing the same text would move the cursor to the end | — / `_sync` of the rows | **DOM** |
-| `groupRow` | 127 | `(g) → <tr>` | One group row: code/name inputs, BMO select (★ boxes), FC count, per-CIG toggle, delete. Its `_sync()` copies the data into the fields, so the row is reused after any change | `inputOf`, `cellOf`, `delOf`, `lazySelect`, `fillBmoSelect`, `setVal`; handlers → `mutate`, `patchGroupOptionLabels`, `refreshFlowResultSoon`, `renderFlowResult`, `delGroup` / `grpWin` | pure (creates el; handlers mutate) |
-| `renderGroups` [PUBLIC] | 148 | `() → void` | Groups table for the filter text (`normKey` on both sides), or the empty hint; unchanged rows stay as they are | `normKey`, `grpWin.set` / `renderFlow`, `addGroup`, `delGroup`, `revealRow`, `#grpFilter` input | **DOM** |
-| `revealRow` | 155 | `(kind: 'grp'\|'fc', id) → <tr>\|null` | Bring a row into view with the cursor in its first field; a filter is cleared first | `renderGroups`, `renderFcs`, `grpWin.row`, `fcWin.row` / `addGroup`, `addFc`, `gotoRow` | **DOM** |
-| `gotoRow` | 162 | `(kind: 'grp'\|'fc', id) → void` | From the rule check to the row to fix: shows the input area if hidden, clears the filter, outlines the row | `revealRow`, `markHit` / rule-check chips | **DOM** |
-| `markHit` | 166 | `(el) → void` | Blue outline around the place just jumped to, gone after 1.8 s | — / `gotoRow`, `gotoCell` | **DOM** |
-| `addGroup` [PUBLIC] | 170 | `() → void` | Append a group and reveal its row | `mutate`, `renderGroups`, `updateGroupCounts`, `renderFlowResult`, `revealRow` / `#bAddGrp` | **state**, **undo**, **DOM** |
-| `delGroup` | 174 | `(g) → void` | Delete a group and detach its FCs; the other rows stay where they are, even those that no longer match the filter | `mutate`, `grpWin.drop`, `fcWin.drop`, `renderGroups`, `updateGroupCounts`, `renderFlowResult` / row ✕ | **state**, **undo**, **DOM** |
-| `updateGroupCounts` | 185 | `() → void` | Count the FCs of every group (also for rows that are not built, `fcCount`), refresh the counts on screen and the card counters | — / `renderFlow`, add / delete / paste / regroup | **state** (`fcCount`), **DOM** |
-| `fcRow` | 194 | `(f) → <tr>` | One FC row: code/name inputs, group select, delete; `_sync()` as in `groupRow` | `inputOf`, `cellOf`, `delOf`, `lazySelect`, `fillGroupSelect`, `setVal`; handlers → `mutate`, `refreshFlowResultSoon`, `updateGroupCounts`, `renderFlowResult`, `delFc` / `fcWin` | pure (creates el; handlers mutate) |
-| `renderFcs` [PUBLIC] | 205 | `() → void` | FC table for the filter text (FC code/name, group code/name) | `normKey`, `fcWin.set` / `renderFlow`, `addFc`, `revealRow`, `#fcFilter` input | **DOM** |
-| `delFc` | 209 | `(f) → void` | Remove a Fund Center; the other rows stay where they are | `mutate`, `fcWin.drop`, `updateGroupCounts`, `renderFlowResult` / FC row ✕, tests | **state**, **undo**, **DOM** |
-| `addFc` [PUBLIC] | 212 | `() → void` | Append a Fund Center and reveal its row | `mutate`, `renderFcs`, `updateGroupCounts`, `renderFlowResult`, `revealRow` / `#bAddFc` | **state**, **undo**, **DOM** |
-| `isHeaderRow` | 218 | `(row: string[]\|string) → boolean` | Guess only: header when the first cell EXACTLY matches a real label (app export labels in both languages, "Mã"/"Code"/"Mã FC"/"FC code"); "FC 001", "ID", "FC", "FCG" are data. The guess is shown in the paste-box checkbox, which the user can override | `STR` / `parsePaste`, `guessHeaderBox` | pure |
-| `parsePaste` | 232 | `(txt: string, header?: boolean) → string[][]` | Pure quote-aware TSV parser (Excel / app export): `""` escapes, tabs and newlines inside quotes belong to the cell, CRLF, trailing empty cells; strips the export formula guard (also after whitespace); an unclosed quote throws with its line number; `header` true/false is the user's checkbox decision, undefined = guess with `isHeaderRow` | `isHeaderRow` / `importGrpPaste`, `importPaste`, tests | pure |
-| `guessHeaderBox` | 255 | `(taId, ckId) → void` | Paste box: tick the "first row is a header" checkbox from `isHeaderRow` on the first non-empty line and clear the user-touched flag | `isHeaderRow` / `#pasteTa` input, `#pasteTaGrp` input | **DOM** |
-| `headerChoice` | 260 | `(ckId) → boolean\|undefined` | The user's header decision when they clicked the checkbox, else `undefined` (let `parsePaste` guess) | — / `importPaste`, `importGrpPaste` | pure (reads DOM) |
-| `unguard` | 261 | `(cell: string) → string` | Inverse of the export formula guard: drop one leading apostrophe before = + - @ | — / `parsePaste` | pure |
-| `normKey` | 264 | `(v) → string` | Matching key: Unicode NFC, zero-width characters removed, any whitespace (hard spaces too) collapsed, trimmed, lower-case | — / `multiIndex`, merges, filters | pure |
-| `multiIndex` | 268 | `(list, keyFn) → Map<string, item[]>` | Key → ARRAY of matching items (auto-assign only when exactly one). A Map, so names like "constructor" cannot hit inherited properties | `normKey` / `mergeGroupRows`, `mergeFcRows` | pure |
-| `adoptCode` | 275 | `(byCode, byName, name, code) → Group\|null` | The only group with this name that has NO code yet takes the code Excel gives for it, instead of a second group being created | `normKey` / `mergeGroupRows`, `mergeFcRows` | **state** (`fcGroups`) |
-| `mergeGroupRows` | 284 | `(rows: string[][]) → {added, updated, notes[]}` | Pure state merge for pasted FCG rows: same code updates in place (`adoptCode` for a same-name group without a code); BMO matched by ★ person name only when unique; an unresolved name keeps the existing BMO on an update and leaves a new row blank (notes say which); duplicate codes reported | `multiIndex`, `adoptCode`, `starredNodes`, `tf` / `importGrpPaste`, tests | **state** (`fcGroups`, `gseq`) |
-| `mergeFcRows` | 317 | `(rows: string[][]) → {added, updated, moved, groups, notes[]}` | Pure state merge for pasted FC rows (code, name, group name, optional group code). The FC code is the identity: an existing code updates its row, blank cells keep the old value. Group by code when given (an unknown code is a new group, never another group with the same name), else by name; ambiguous → old group kept and reported; the same code twice with two groups → later row wins and is reported. Inner `newGroup`, `findGroup`, `label` | `multiIndex`, `adoptCode`, `normKey`, `tf` / `importPaste`, tests | **state** (`fcs`, `fcGroups`, `gseq`, `fseq`) |
-| `finishPaste` | 359 | `(taId, boxId, notesId, st, summary) → void` | After a paste: clear the textarea; with rows to review keep the box open and list them all; toast the summary | `msg`, `tf` / `importGrpPaste`, `importPaste` | **DOM** |
-| `importGrpPaste` [PUBLIC] | 366 | `(txt: string) → void` | DOM shell for pasting FCG rows: `parsePaste(txt, headerChoice('pasteHdrGrp'))` → `mutate(mergeGroupRows)` → `finishPaste` (review list stays in the box) | `msg`, `mutate`, `tf` / `#bPasteGrpGo` | **state**, **undo**, **DOM** |
-| `importPaste` [PUBLIC] | 373 | `(txt: string) → void` | DOM shell for pasting FC rows: `parsePaste(txt, headerChoice('pasteHdr'))` → `mutate(mergeFcRows)` → `finishPaste` | same pattern as above / `#bPasteGo` | **state**, **undo**, **DOM** |
-| `groupsTsv` | 382 | `() → string` | TSV of the FC-group table (code, name, BMO person) for the Copy button | `q`, `nodes`, `dispName` / `#bCopyGrp`, tests | pure (reads state) |
-| `fcsTsv` | 390 | `() → string` | TSV of the FC table incl. a 4th FCG-code column, so copy → paste round-trips by code | `q` / `#bCopyFc`, tests | pure (reads state) |
-| `flowBlocks` | 403 | `(S) → {g, cig, head}[]` | Blocks of the result: per group (default) or per FC, one per CIG when the group splits by CIG. The head states BMO, branch, FCs and which CIGs have rules of their own | `scenariosOf`, `bmoOf`, `branchOf`, `groupLabel`, `segLabel`, `cigCode` / `renderFlowResult`, `flowTsv` | pure |
-| `resModeText` | 434 | `() → string` | "Resolved by: Flow / Vertical line", shown above the result, on paper and in the copied table | `t` / `renderFlowResult`, `flowTsv` | pure (reads state) |
-| `renderFlowResult` | 437 | `(animate?: boolean) → void` | Result table (group or FC view): `flowBlocks` filtered by `#resFilter`, at most `RES_ROW_CAP` rows, cells via `resolveRow` + `stepText` (red `.miss` = approver missing, `.dash` = no such step), unassigned-FC row, rule check; `<thead>` + one `<tbody>` per block (repeating header and unsplit blocks when printed). A block whose texts did not change keeps its element, and the scroll position stays; first 30 rows get a staggered `.rise` when `animate` | `approvalState`, `renderCheck`, `flowBlocks`, `resolveRow`, `stepText`, `tableFrame`, `keyed`, `resBlock`, `resTail`, `resModeText`, `normKey`, `colLabel` / **~18 callers** | **DOM** |
-| `resBlock` | 473 | `(b) → <tbody>` | One block (group, or group × CIG, or FC) of the result table | `flowLabel` / `renderFlowResult` | pure (creates el) |
-| `resTail` | 485 | `(lines: [id, text][], cols) → <tbody>` | Last lines of the result: rows left out by the cap, FCs without a group | — / `renderFlowResult` | pure (creates el) |
-| `explainCell` | 496 | `(e: MouseEvent) → void` | Hovering a result cell: fills its tooltip with `whyText`, only when asked and again after every redraw: the same approver may now come from another rule | `resolveRow`, `whyText` / `#flowResult` mouseover | **DOM** |
-| `flowTsv` | 503 | `() → string` | Whole result table as TSV (same labels as UI; the first header cell also says which rule mode was used) | `flowBlocks`, `resolveRow`, `stepText`, `resModeText`, `flowLabel`, `colLabel`, `q` / `copyFlowTable` | pure |
-| `copyFlowTable` [PUBLIC] | 513 | `() → void` | Copy result TSV; the toast says how many places still lack an approver | `flowTsv`, `ruleIssues`, `copyText`, `tf` / `#bCopyFlow` | **CB** |
-| `checkList` | 521 | `(S) → Issue[]` | `ruleIssues`, plus the one-time note for a file saved before v12 (`restGains`) | `ruleIssues`, `restGains` / `renderCheck` | pure (reads state) |
-| `renderCheck` | 525 | `(S) → void` | The rule-check button (colour, count) and, when open, the list above the table | `checkList`, `issueView`, `checkRow` / `renderFlowResult`, `#bCheck` | **DOM** |
-| `issueView` | 539 | `(S, issue) → {text, chips[], act?}` | One issue as text, chips that jump to rows / cells, and an optional action button | `tf`, `stepText`, `gotoRow`, `gotoCell` / `renderCheck` | pure (creates handlers) |
-| `checkRow` | 555 | `(view, bad) → <div>` | DOM of one line of the list (at most `CHECK_CHIPS` chips, then "+n") | — / `renderCheck` | pure (creates el) |
+| `eachCell` *local* | 7 | `<T extends Frozen<Doc>>(d: T, fn: (cell, fam, key: string, flow: string, col: string) => void): void` | Visit every stored rule cell of both modes; `d` = `D` to read, `W` when `fn` changes or drops cells | `usageCount`, `scrubRole` | pure |
+| `usageCount` | 13 | `(rid: string): number` | Count the cells using a role box: Common plus the own cells of CIGs, in both modes | `deleteRole`, `cardTop` | pure |
+| `ownCount` | 19 | `(cig: string): number` | How many cells a CIG changed in the current mode | `followCommonAll`, `scenLabel`, `renderCigToggle` | pure (reads the document) |
+| `familyW` *local* | 25 | `(): GridFamily` | Rule tables of the mode in use, to write | `editCell`, `dropOwnCell`, `dropOwnCells` | pure |
+| `dropCell` | 27 | `(fam: GridFamily, key: string, flow: string, col: string): void` | Delete a stored cell and the row / table it leaves empty | `docPatch`, `editCell`, `dropOwnCell`, `scrubRole` | **doc** |
+| `editCell` *local* | 38 | `(cig: string, flow: Flow, col: Step, fn: (c: Cell) => void): void` | **The only way a rule cell changes.** `fn` edits a copy of the cell in force; in a CIG only this cell splits off; a result equal to Common goes back to following it; emptied while Common has an approver → "No such step" | `placeRole`, `moveScope`, `takeRole`, `setSelf` | **doc** |
+| `placeRole` | 50 | `(cig: string, flow: Flow, col: Step, scope: Scope, rid: string): void` | Put a role box in a cell, at a scope; the "BMO below approves" tick of whoever was there does not carry over | `dropRole` | **doc** |
+| `moveScope` | 57 | `(cig: string, flow: Flow, col: Step, from: Scope, to: Scope): void` | A box in a cell moves to another scope, with its tick | `cycleScope` | **doc** |
+| `takeRole` | 61 | `(cig: string, flow: Flow, col: Step, scope: Scope): void` | Remove the box at a scope | `removeAssign` | **doc** |
+| `setSelf` | 63 | `(cig: string, flow: Flow, col: Step, scope: Scope, on: boolean): void` | Tick or untick "BMO below approves" at a scope of a cell | `setSelfPd` | **doc** |
+| `dropOwnCell` | 65 | `(cig: string, flow: Flow, col: Step): void` | One cell of a CIG follows Common again | `followCommon` | **doc** |
+| `dropOwnCells` | 67 | `(cig: string): void` | Every cell of a CIG follows Common again, in the mode in use | `followCommonAll` | **doc** |
+| `setMode` | 69 | `(m: Doc['ruleMode']): void` | Resolve by flow or by vertical line | `setRuleMode` | **doc** |
+| `newRole` | 71 | `(nodeId?: string): void` | New role box: typed by hand, or linked to a chart box when `nodeId` is given | `addFreeRole`, `addNodeRole` | **doc** |
+| `setRole` | 75 | `(rid: string, field: 'title' \| 'person', v: string): void` | Write title or person of a role box typed by hand | `editRole` | **doc** |
+| `removeRole` | 80 | `(rid: string): void` | Delete a role box and take it out of every rule cell | `deleteRole` | **doc** |
+| `newCig` | 81 | `(): void` | Append a CIG | `addCig` | **doc** |
+| `setCig` | 83 | `(id: string, field: 'code' \| 'name', v: string): void` | Write code or name of a CIG | `editCig` | **doc** |
+| `removeCig` | 85 | `(id: string): void` | Delete a CIG and its own rules in both modes | `delCig` | **doc** |
+| `scrubRole` *local* | 92 | `(rid: string): number` | Take a role box out of every rule cell, both modes and every CIG; an emptied Common cell disappears, an emptied own cell stays as `{}` so it shows as missing instead of silently following Common. Returns the count | `removeRole`, `pruneNodeRoles` | **doc** |
+| `pruneNodeRoles` | 106 | `(): { boxes: number, cells: number }` | Drop role boxes whose chart box is gone, plus their cells: the same result as saving and opening the file. Returns the counts | `removeNode` | **doc** |
 
-## `08a-approval.js`
+### `core/schema.js`
 
-Pure: reads only the `S` it is given, builds no text and no DOM. `Step` = `{ st, by?, fixed?, src?, scope?, br?, via?, self?, vline?, blank?, have? }`, described above `resolveStep`.
+Constants of the data: levels, flows, steps, branches, scopes, paper sizes, level colours, `SCHEMA_V`.
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `approvalState` | 6 | `() → S` | Pointers to the current data plus caches, for ONE pass (one drawing, one copy); never kept across a data change | `gridFamily` / `renderFlowResult`, `flowTsv`, `copyFlowTable`, `renderMatrix`, `loadJSON` | pure (reads state) |
-| `bmoOf` | 10 | `(S, g) → Node\|null` | The group's BMO box | — / engine, `flowBlocks` | pure |
-| `branchOf` | 12 | `(S, n) → {br, via}` | Branch of a BMO: the nearest ancestor (or itself) that carries a branch flag; none → `REST` | — / `resolveStep`, `flowBlocks`, `missingByCell` | pure (cache in S) |
-| `isUnder` | 20 | `(S, n, topId) → boolean` | n sits somewhere below topId | — / `resolveStep` | pure |
-| `superiorOf` | 24 | `(S, orgId) → VNodeId\|null` | Superior of a box on the vertical-line tree | — / `resolveStep` | pure (cache in S) |
-| `resolveStep` | 37 | `(S, g, flow, col, cig) → Step` | **Core**: who signs this step and why. Fixed step → own cell of the CIG, else Common → "All" → the BMO's branch → "Others" → missing | `bmoOf`, `branchOf`, `superiorOf`, `isUnder`, `cellScopes` / `resolveRow` | pure |
-| `resolveRow` | 62 | `(S, g, flow, cig) → Step[]` | All steps of a flow, computed once per group × CIG × flow and shared by every FC of the group | `resolveStep` / result table, TSV, tooltip, `eachFlowRow` | pure (cache in S) |
-| `scenariosOf` | 67 | `(S, g) → string[]` | CIG ids a group is split into, or `['']` | — / `flowBlocks`, `eachFlowRow` | pure |
-| `eachFlowRow` | 68 | `(S, fn) → void` | Visit every row of the result (group view) | `scenariosOf`, `resolveRow` / `ruleIssues`, `restGains` | pure |
-| `putOnce` | 71 | `(list, x) → void` | Push when not there yet | — / `ruleIssues`, `restGains` | mutates its argument |
-| `signerKey` | 73 | `(S, by) → string` | "Same person" key: the person's name when there is one, else the box | `normKey` / `ruleIssues` | pure |
-| `ruleIssues` | 81 | `(S) → Issue[]` | Everything worth a look, grouped by the place to fix; `bad` = an approver is missing or the flow cannot be computed | `eachFlowRow`, `signerKey`, `multiIndex` / `checkList`, `copyFlowTable` | pure |
-| `missingByCell` | 123 | `(S, cig) → {"flow\|col": ScopeKey[]}` | For the matrix: branches that have FC groups but no approver in the cell | `ruleCell`, `branchOf` / `renderMatrix` | pure |
-| `restGains` | 136 | `(S) → Issue[]` | Cells where "Others" now approves for a branch that got "—" before v12 | `eachFlowRow` / `loadJSON`, `checkList` | pure |
+| `rnum` | 11 | `(lv: Level): number` | Level string → rank index (`CC`=0 … `T8`=8; −1 unknown) | `checkInvariants`, `readDoc`, `layout`, `newChild`, `setLevel`, `renderPanel`, `renderDPanel` | pure |
 
-## `09-rules.js`
+### `core/vline.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+The vertical-line tree (who a BMO reports to), in the same way.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `usageCount` | 4 | `(rid) → number` | Count the cells using a role box: Common plus the own cells of CIGs, in both modes | `eachCell` / `cardTop`, `deleteRole` | pure |
-| `eachCell` | 9 | `(fn) → void` | Visit every stored rule cell of both modes; `fn` may delete the cell | — / `usageCount`, `scrubRole` | pure |
-| `dropCell` | 14 | `(fam, key, flow, col) → void` | Delete a stored cell and the row / table it leaves empty | `gridCell` / `editCell`, `followCommon`, `scrubRole` | **state** (inside `mutate`) |
-| `editCell` | 24 | `(flow, col, fn) → void` | **The only way a rule cell changes.** `fn` edits a copy of the cell in force; in a CIG only this cell splits off; a result equal to Common goes back to following it; emptied while Common has an approver → "No such step" | `ruleCell`, `tidyCell`, `sameCell`, `dropCell` / `dropRole`, `cycleScope`, `removeAssign`, `setSelfPd` | **state** (inside `mutate`) |
-| `cigCode` | 33 | `(id) → string` | Code of a CIG for labels | `cigById` / labels, toasts | pure |
-| `ownCount` | 34 | `(cig) → number` | How many cells a CIG changed in the current mode | `gridFamily` / `scenLabel`, `renderCigToggle`, `followCommonAll` | pure (reads state) |
-| `dropRole` [PUBLIC] | 38 | `(flow, col, rid) → void` | Drop a role box into a cell: empty / "all" cell or vertical-line mode → `{ALL: rid}` (toast names who was replaced); cell with branch scopes → first free scope, refused with a toast when all six are taken; queues the `land` animation on the placed chip | `roleById`, `ruleCell`, `mutate`, `editCell`, `msg` / cell `ondrop` | **state**, **undo**, **DOM** |
-| `chipKey` | 57 | `(flow, col, scope) → string` | Animation id of the chip in a matrix cell (`chip:<flow>:<col>:<scope>`) for `animNextBox` / `takeAnim` | — / `dropRole`, `cycleScope`, `chipEl` | pure |
-| `cycleScope` [PUBLIC] | 60 | `(flow, col, scope) → void` | Move a chip to the next FREE scope (ALL → VH → SM → BO → IT → AC → REST). ALL is reachable only when the chip is alone in the cell, so another branch's approver is never removed; a full cell refuses with a toast; the "BMO below approves" tick moves along; queues the `flip` animation | `ruleCell`, `mutate`, `editCell`, `msg` / chip scope tag click | **state**, **undo**, **DOM** |
-| `removeAssign` [PUBLIC] | 75 | `(flow, col, scope) → void` | Remove one scope assignment from a cell (ignored when it does not exist); in a CIG, removing the last approver of an inherited cell means "No such step" for that CIG, said in a toast | `ruleCell`, `mutate`, `editCell`, `msg` / chip ✕ | **state**, **undo**, **DOM** |
-| `setSelfPd` [PUBLIC] | 83 | `(flow, col, scope, on) → void` | Tick "BMO below approves" on one chip of one cell | `mutate`, `editCell` / chip checkbox | **state**, **undo**, **DOM** |
-| `followCommon` [PUBLIC] | 86 | `(flow, col) → void` | ↺: one cell of the selected CIG follows Common again | `mutate`, `dropCell` / ↺ on the cell | **state**, **undo**, **DOM** |
-| `followCommonAll` [PUBLIC] | 87 | `() → void` | Every own cell of the selected CIG (current mode) follows Common again; the toast says how many | `ownCount`, `mutate`, `msg` / `#bFollowAll` | **state**, **undo**, **DOM** |
-| `addFreeRole` [PUBLIC] | 93 | `() → void` | New empty custom role box, focus its input | `mutate` / `#bAddFreeRole` | **state**, **undo**, **DOM** |
-| `addNodeRole` [PUBLIC] | 98 | `() → void` | Add chart-linked role box from picker (dupe-guarded) | `msg`, `mutate` / `#bAddNodeRole` | **state**, **undo**, **DOM** |
-| `deleteRole` [PUBLIC] | 106 | `(rb) → void` | Delete role box (+confirm if used) and scrub it from every grid in both families | `usageCount`, `roleBoxName`, `mutate`, `scrubRole`, renders / palette ✕ | **state**, **undo**, **DOM** |
-| `scrubRole` | 116 | `(rid: string) → number` | Remove a role box from every rule cell in both modes / all scenarios; an emptied Common cell disappears, an emptied own cell stays as `{}` so it shows as missing instead of silently following Common; returns the count | `eachCell`, `tidyCell`, `dropCell` / `deleteRole`, `pruneNodeRoles` | **state** |
-| `pruneNodeRoles` | 130 | `() → {boxes:number, cells:number}` | Drop node-linked role boxes whose chart box no longer exists, plus their cells — keeps in-session state identical to what `applyState` would load back | `scrubRole` / `delNode` | **state** |
-| `patchRoleChips` | 140 | `(rb) → void` | Patch all matrix chips for a box while typing (keeps input focus) | `rolePair` / palette input handlers | **DOM** |
-| `chipTip` | 152 | `(rb, inherited) → string` | Tooltip of a chip: full text of the box, plus "follows Common" when it does | `roleBoxText` / `chipEl`, `patchRoleChips` | pure |
-| `chipEl` | 153 | `(flow, col, scope, cell, inherited) → <div>` | Chip DOM for a cell assignment (scope label that cycles, ✕ remove, title/person lines, "BMO below approves" tick for chart boxes with a ★ below, one-shot `takeAnim` class); faded when a CIG shows an inherited cell | `roleById`, `rolePair`, `segLabel`, `chipTip`, `hasStarBelow`; wires `cycleScope`, `removeAssign`, `setSelfPd` / `renderMatrix` | pure (creates el) |
-| `cigById` | 188 | `(id) → Cig\|null` | Lookup CIG | — / toggle, `setCurCig` | pure |
-| `setCurCig` [PUBLIC] | 189 | `(id: string) → void` | Choose which scenario the matrix shows. View-state only: opening a CIG changes nothing in the document | `cigById`, `renderRules` / toggle buttons | **view-state**, **DOM** |
-| `setRuleMode` [PUBLIC] | 193 | `(m: 'flow'\|'vline') → void` | Switch resolve-by mode | `mutate` / `#modeFlow`, `#modeVline` | **state**, **undo**, **DOM** |
-| `renderModeToggle` | 197 | `() → void` | Patch mode buttons' active state + note | `t` / `renderRules` | **DOM** |
-| `renderCigToggle` | 207 | `(rebuild?: boolean) → void` | Scenario buttons; rebuilds only when CIG list changed, otherwise patches labels/active in place (prevents pressed-button "bounce"); note and "Follow Common everywhere" depend on `ownCount` | `scenLabel`, `ownCount`, `setCurCig` (wire), `tf` / `renderRules`, `renderCigs` input | **DOM** |
-| `scenName` | 233 | `(id) → string` | "Common" or the code of the CIG | `cigCode`, `t` / `scenLabel`, `elsewhere` | pure |
-| `scenLabel` | 234 | `(id) → string` | "Common", or "CI-SM · 2" when the CIG has 2 own cells | `scenName`, `ownCount` / `renderCigToggle` | pure |
-| `renderCigs` | 235 | `() → void` | CIG table (code/name inputs + delete) with handlers; delete drops the CIG's grid from **both** families | handlers → `mutate`, `renderCigToggle`, `refreshFlowResultSoon`, delete → renders / `renderRules` | **DOM** |
-| `delCig` | 257 | `(c) → void` | Remove a CIG and its private rule grids in both modes; resets `curCig` if needed | `mutate` / CIG row ✕, tests | **state**, **DOM** |
-| `addCig` [PUBLIC] | 264 | `() → void` | Append CIG, focus its code input | `mutate`, `renderCigToggle(true)` / `#bAddCig` | **state**, **undo**, **DOM** |
-| `renderRules` | 270 | `() → void` | Redraw the whole tab: mode / CIG toggles, CIG table, matrix, palette, picker | `renderModeToggle`, `renderCigToggle`, `renderCigs`, `renderMatrix`, `renderRolePalette`, `fillRolePick` / `renderTab`, `setCurCig` | **DOM** |
-| `gotoCell` | 272 | `(cig, flow, col) → void` | From the rule check to the cell to fix: right scenario, scrolled into view, outlined | `showTab`, `markHit` / rule-check buttons | **view-state**, **DOM** |
-| `renderMatrix` | 279 | `() → void` | 5 flow rows × 6 steps: locked BMO cells, chips, drop targets; own cells of a CIG in yellow with ↺; notes "Missing: …" and "changed by CI-…" | `approvalState`, `missingByCell`, `ruleCell`, `ownCell`, `chipEl`, `dropRole` (wire) / `renderRules` | **DOM** |
-| `cardTop` | 328 | `(rid, name, tag) → <div>` | First row of a palette card: drag handle, name, kind and number of cells using it | `usageCount` / `fixedCard`, `renderRolePalette` | pure (creates el) |
-| `fixedCard` | 338 | `(rid, cls, name, hint) → <div>` | Card of a fixed box that cannot be deleted | `cardTop` / `renderRolePalette` | pure (creates el) |
-| `renderRolePalette` | 345 | `() → void` | Palette: fixed cards ("Vertical line of BMO" in vertical-line mode, "No such step" in both), then user boxes (drag, usage tag, delete, editable fields) | `fixedCard`, `cardTop`, `roleBoxName`, `rolePair`; wires drag + `deleteRole` + `patchRoleChips` | **DOM** |
-| `fillRolePick` | 382 | `() → void` | "From chart" picker: all org boxes sorted by name | `dispName` / `renderRules` | **DOM** |
+| `vlayout` | 7 | `(): Map<string, { x: number, y: number }>` | Positions on the vertical-line tree: depth gives the row, leaves are packed left to right, parents centred. Inner `walk` | `renderVline` | pure |
+| `vSubCount` | 27 | `(id: string): number` | Subtree size | `vDel` | pure |
+| `vsiblings` *local* | 34 | `(n: Frozen<VNode>): string[]` | The list a person stands in on the vertical tree, to change it | `newVSib`, `moveVnode`, `removeVnode` | pure |
+| `vnn` | 36 | `(dept: string, title: string, person: string, orgId: string \| null, parent: string \| null): string` | Create a person in `vnodes`, not yet in any child list | `newVRoot`, `newVChild`, `newVSib` | **doc** |
+| `newVRoot` | 42 | `(): string` | New person at the top | `vAddRoot` | **doc** |
+| `newVChild` | 44 | `(pid: string, orgId?: string): string` | New person below another one; `orgId` = imported from this chart box | `vAdd`, `vImport` | **doc** |
+| `newVSib` | 46 | `(id: string): string` | New person right after this one | `vAddSib` | **doc** |
+| `setVnode` | 52 | `(id: string, field: 'dept' \| 'title' \| 'person', v: string): void` | Write one field of a person typed by hand (department in capitals) | `vEdit` | **doc** |
+| `moveVnode` | 54 | `(id: string, dir: Dir): void` | Swap with the neighbour | `vMove` | **doc** |
+| `removeVnode` | 59 | `(id: string): void` | Remove a person and everyone below | `vDel` | **doc** |
+| `pruneVlineOrphans` | 65 | `(): Frozen<VNode>[]` | Remove imported people whose chart box is gone; those below them move up to the next superior. Returns the people whose superior changed | `removeNode` | **doc** |
 
-## `10-zoom.js`
+## `platform/`: what the browser provides
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Knows nothing about the app: files, clipboard, storage, fonts, PDF, the two dictionaries.
+
+### `platform/browser.js`
+
+Download, clipboard, save dialog, loading a script.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `applyZoomView` | 5 | `() → void` | Apply current zoom: sizer = world×zoom, canvas `scale()`, % label | — / `renderCanvas`, `fitZoom`, `zoomStep` | **DOM** |
-| `fitScale` | 11 | `() → number` | Scale at which the whole chart fits the viewport | — / `clampZoom`, `fitZoom` | pure (reads DOM) |
-| `clampZoom` | 13 | `(z) → number` | Clamp to [0.2, 2]; a chart that does not fit at 20 % may go down to the fitting scale | `fitScale` / zoom fns | pure (reads DOM) |
-| `fitZoom` [PUBLIC] | 14 | `() → void` | Fit whole chart in viewport (instant; cancels pending animation) | `fitScale`, `clampZoom`, `applyZoomView`, `syncMiniView` / `#bZoomFit` | **state**, **DOM** |
-| `animateZoomTo` [PUBLIC] | 26 | `(nz, ax?, ay?) → void` | Set animation target (anchor-preserving); starts rAF loop if idle | `clampZoom` / wheel handler, `#bZoomIn/Out/Reset` | **state** (`zoomAnim`) |
-| `zoomStep` | 36 | `() → void` | One animation frame: ease 30% toward target, keep anchor, loop until <0.0015 | `applyZoomView`, `syncMiniView`, rAF / `animateZoomTo` | **state**, **DOM** |
-| `renderMinimap` | 53 | `(L: Layout) → void` | The minimap sizes itself to the chart aspect within a 200×150 budget; one kept rect per visible node | `keyed`, `sv`, `put`, `miniSel`, `syncMiniView` / `renderCanvas` | **DOM**, **state** (`miniScale`) |
-| `miniSel` | 70 | `(rect, on: boolean) → void` | Outline of the selected box on the minimap | `put` / `renderMinimap`, `applySelDom` | **DOM** |
-| `syncMiniView` | 72 | `() → void` | Position viewport rectangle; auto-hide minimap when whole chart fits | — / scroll listener, zoom fns, `scrollNodeIntoView`, minimap drag | **DOM** |
+| `download` | 4 | `(name: string, text: string, type: string): void` | Hand a text to the browser as a file download | `main.js` | **DL** |
+| `copyText` | 11 | `(txt: string): Promise<void>` | Write to the clipboard, with `execCommand` as the fallback; the promise rejects when both are refused. | `main.js` | **CB**, **DOM** (temporary textarea) |
+| `pickSave` | 22 | `(opt: object): Promise<any>` | The browser's own save dialog (Chrome / Edge); null where there is none | `main.js` | dialog |
+| `netErr` | 24 | `(what: string): Error & { net: boolean }` | Error marked `net`, so the toast can say "check your connection and try again" | `loadScript`, `loadPdfFont` | pure |
+| `loadScript` | 26 | `(src: string): Promise<any>` | Inject a `<script>` and resolve on load; a failed one is removed | `loadPdfLibs` | **DOM** |
 
-Also: an IIFE wiring pointer-capture drag on the minimap (click/drag → centre viewport).
+### `platform/draftdb.js`
 
-## `11-doc.js`
+Draft store in IndexedDB, and the locks that say which draft is open in a tab.
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `rowShiftOf` | 28 | `(id) → number` | Row shift used by the layout: the drag PREVIEW (`docRowDrag.shift`) for the box being dragged, else the persisted `rowShift` | — / `docLayout` | pure |
-| `docPageSize` | 30 | `() → {w,h}` | Page size in mm from `doc.page` + `doc.orient` | — / doc renderer, zoom, print, PDF | pure |
-| `docColors` | 34 | `() → object` | Level → fill colour for the active scheme (`TCOLOR` pastel or `TCOLOR_CLASSIC`) | — / `buildDocSvg` | pure |
-| `docFont` | 35 | `() → {css,pdf,local?}` | Font entry for `doc.font` (CSS stack for screen, alias used inside the exported SVG / PDF, local family to ask for) | — / `buildDocSvg`, `docPdf` | pure |
-| `docT` | 37 | `(k: string) → string` | Text PRINTED on the page (document-code block, legend, notes heading) in the language of the document (`doc.lang`), not of the viewer | — / `docLevelName`, `drawHead` | pure |
-| `docLevelName` | 38 | `(L: LevelKey) → string` | Legend label: ĐB/CC translated, T1… as is | `docT` / `drawHead` | pure |
-| `rowPitch` | 39 | `() → number` | Row pitch in mm = fixed box height + row gap | — / layout, drag | pure |
-| `textW` | 43 | `(str, size, weight, style, fam) → number` | Measure text width in mm with a canvas 2D context | — / `wrapText`, `drawHead`, `drawBox`, `svText` | pure (cached ctx) |
-| `wrapText` | 49 | `(str, maxW, size, weight, style, fam) → string[]` | Word-wrap (breaking over-long words by character), keeping user line breaks | `textW` / `fitLines`, `boxContent`, `drawHead`, `descLines` | pure |
-| `fitLines` | 70 | `(str, maxW, size, minSize, maxLines, weight, style, fam) → {lines,size}` | Wrap; if more than `maxLines` shrink the font step-wise down to `minSize`; at the minimum keep wrapping (extra lines) — text is never truncated | `wrapText` / `boxContent`, `drawHead` | pure |
-| `boxContent` | 81 | `(n: Node, fam, W) → {dept,title,person,contentH,scale}` | Text blocks of one box inside the fixed height: dept ≤2 lines then shrink; title (+ level unless `hideLv`) 1 line then shrink; person = every entered line wrapped; if the total still overflows, all three blocks shrink together until they fit — the box never grows | `fitLines`, `wrapText` / `drawBox` | pure |
-| `svText` | 99 | `(parent, x, y, str, o) → SVGTextElement` | SVG `<text>` with size/weight/style/anchor; underline drawn as a real `<line>` (svg2pdf ignores `text-decoration`) | `sv`, `textW` / `drawHead`, `drawBox`, `drawDesc`, `buildDocSvg` | pure (creates el) |
-| `docLayout` | 116 | `() → {pos,rowBase,maxRow}` | Shelf layout, independent of the texts: every box has the same height and sits on an integer row (child = parent + 1; stacked siblings on consecutive rows; `rowShift` pushes a box and everything below it down). Columns from a memoised tidy tree: spread children side by side, `stack` children in one column (leftmost when spread siblings exist, hanging under the parent otherwise); the spine of a stacked column stands left of the WHOLE column (`pos.spineX`). Inner `assignRows`, `measure`, `place` | — / `buildDocSvg` | pure |
-| `docEdges` | 166 | `(id, pos) → {pts,arrow}[]` | Connectors of one parent: straight drop for a single centred child, else a vertical from the parent down to a bus placed just above the topmost child row (so pushed-down rows never drag the bus through the header blocks) + drops; stacked column fed by a vertical spine (from the bus, or from the parent's left edge when it has no spread children) with an arrowed stub into each box | — / `buildDocSvg`, tests | pure |
-| `newPage` | 204 | `() → {svg, bg, head, chart, lines, arrows, boxes, descs, wraps}` | An empty page with its layers, bottom to top: paper, header blocks, connectors, arrow heads, boxes, descriptions | `sv` / `buildDocSvg` | pure (creates el) |
-| `drawHead` | 212 | `(P, fam, COL, logo, forExport) → {g, top, bottom, blocks}` | Everything above the chart: logo (8 mm, top left), title (wraps, then shrinks), document-code block, notes, level legend. `blocks` = the areas the chart has to avoid | `textW`, `fitLines`, `wrapText`, `svText`, `sv`, `logoImage`, `docT`, `docLevelName` / `buildDocSvg` | pure (creates el) |
-| `drawBox` | 283 | `(id, x, y, hc: string, fam, COL) → <g>` | One box: level colour, the three texts centred, note badge, headcount. A new field read here must join the box mark in `buildDocSvg` | `boxContent`, `svText`, `sv`, `textW` / `buildDocSvg` | pure (creates el) |
-| `arrowPath` | 308 | `(pts) → string` | Arrow head at the end of a connector as a filled path (svg2pdf prints no markers) | — / `buildDocSvg` | pure |
-| `descLines` | 314 | `(text, fam) → {s, head}[]` | Wrapped lines of a description; a line starting with `#` is a heading | `wrapText` / `buildDocSvg` | pure |
-| `drawDesc` | 322 | `(id, x, y, height, lines, fam) → <g>` | One description block | `sv`, `svText` / `buildDocSvg` | pure (creates el) |
-| `buildDocSvg` | 333 | `(forExport: boolean, font?) → SVGSVGElement` | **Core of the module**: the page in mm. The chart starts right under the title and is pushed down only when a box (with badge) or a connector segment would touch the header blocks; fit-to-page (width only when `autoH`), page height grown to the content when `autoH`, row guides while dragging. On screen the same page is kept and only what differs is redrawn (`keyed`; a moved box only changes its `transform`); for the PDF everything is built new, with `font` = the set loaded for it. Updates `docView` | `newPage`, `drawHead`, `docLayout`, `docEdges`, `drawBox`, `arrowPath`, `descLines`, `drawDesc`, `docLogo`, `keyed`, `put`, `putClass`, `hcOf`, `takeAnim` / `renderDoc`, `docPdf`, tests | **view-state** (`docView`, `_page`), **DOM** |
-| `parseSvg` | 453 | `(s: string) → SVGSVGElement\|null` | Parse as `image/svg+xml`; null when it is not a well-formed SVG | `DOMParser` / `parseLogo` | pure |
-| `parseLogo` | 460 | `(code: string) → {root,ratio,url}\|null` | Pasted SVG code → parsed root (missing `xmlns` added, own width/height dropped), aspect ratio and data URL; null when unreadable or without a size | `parseSvg`, `svgUrl` / `docLogo` | pure |
-| `svgUrl` | 475 | `(root: SVGSVGElement) → string` | Serialise an SVG to a `data:image/svg+xml` URL | — / `parseLogo`, `logoImage` | pure |
-| `docLogo` | 477 | `(code: string) → {root,ratio,url,el?}\|null` | `parseLogo` remembering the last logo (the page is rebuilt on every keystroke) | `parseLogo` / `buildDocSvg`, `renderDPage` | pure (cache) |
-| `logoImage` | 482 | `(logo, forExport, box) → SVGImageElement` | The logo as an isolated `<image>`: on screen always the same element, so typing never reloads it; for the PDF a copy made of `flattenLogo` | `sv`, `svgUrl`, `flattenLogo` / `drawHead` | **DOM** (moves the element) |
-| `flattenLogo` | 490 | `(src: SVGSVGElement) → SVGSVGElement` | Copy of the logo for svg2pdf, which re-reads the SVG and knows little CSS: `<style>` and `style=""` are parsed by the browser and written as attributes in the right order of precedence; scripts, event handlers, foreignObject, animations and every reference outside the file are dropped. Inner `put` | `CSSStyleSheet` / `logoImage` | pure (creates DOM) |
-| `renderDoc` | 536 | `() → void` | Draw the page into `#docPage` at the current screen zoom (the SVG element stays the same between draws); update zoom label and the print warning | `buildDocSvg`, `applyDZoom`, `renderDocNote` / `renderDocAll`, `dSelect`, panel inputs, drags, `refreshView`, `setRowShift`, `renderDPanel`, `docSet`, `renderDPage`, `renderDNotes`, `abortRowDrag` | **DOM** |
-| `printedPt` | 546 | `() → number` | Real size on paper, in points, of the text in the boxes (base size × shrink-to-fit scale) | — / `docIssue` | pure (reads `docView`) |
-| `docIssue` | 548 | `() → {tag, note}\|null` | Will the page print badly? Text below `MIN_PRINT_PT` (with advice that fits the page: larger paper, landscape, stacking, automatic height) or a chart cut off by the page | `printedPt`, `t`, `tf` / `renderDocNote`, `docPrint`, `docNoteTail` | pure |
-| `renderDocNote` | 556 | `() → void` | Show or hide the warning on the toolbar and in the Page panel | `docIssue` / `renderDoc`, `renderDPage` | **DOM** |
-| `docNoteTail` | 561 | `() → string` | The warning again, for the toast after a PDF download | `docIssue` / `docPdf` | pure |
-| `renderDocAll` [PUBLIC] | 562 | `() → void` | Full module render: page + Box panel + Page panel (what `renderAll` calls when the doc module is active) | `renderDoc`, `renderDPanel`, `renderDPage` / `renderAll`, `showModule` | **DOM** |
-| `dSelect` | 564 | `(id, focusInput?) → void` | Selection inside the doc module (`select()` delegates here when `MOD === 'doc'`): queues `flash` for a box already on the page or `pop` for a new one, then re-renders page + Box panel | `renderDoc`, `renderDPanel` / `select` | **state** (`sel`), **DOM** |
-| `applyDZoom` | 571 | `() → void` | Apply screen zoom by resizing the page SVG (nothing is redrawn; may exceed the paper when `autoH`); update the % label | — / `renderDoc`, `dZoomTo`, `dZoomStep` | **DOM** |
-| `dFitScale` | 576 | `() → number` | Scale at which the whole page (real height) fits the viewport | `docPageSize` / `clampDZoom`, `dZoomFit` | pure (reads DOM) |
-| `clampDZoom` | 580 | `(z) → number` | Clamp page zoom to [0.15, 4]; a very long automatic page may go down to the fitting scale | `dFitScale` / zoom fns | pure (reads DOM) |
-| `dZoomTo` [PUBLIC] | 584 | `(z) → void` | Instant page zoom (cancels a running animation) | `clampDZoom`, `applyDZoom` / `dZoomFit`, tests | **state** (`dzoom`), **DOM** |
-| `dZoomFit` [PUBLIC] | 585 | `() → void` | Fit the whole page (real height) into the viewport | `dFitScale`, `dZoomTo` / `#bDZoomFit`, first open | **state**, **DOM** |
-| `dAnimateZoomTo` [PUBLIC] | 591 | `(nz, ax?, ay?) → void` | Smooth page zoom around a viewport point (same eased, target-accumulating scheme as the org tab) | `clampDZoom` / wheel on `#docWrap`, zoom buttons | **state** (`dzoomAnim`) |
-| `dZoomStep` | 599 | `() → void` | One animation frame: ease 30 % toward the target, keep the anchor point fixed, loop until done | `applyDZoom`, rAF / `dAnimateZoomTo` | **state**, **DOM** |
-| `setRowShift` [PUBLIC] | 611 | `(id, v) → void` | Set how many extra rows a box is pushed down (≥ 0); boxes below follow | `mutate`, `renderDoc`, `renderDPanel` / ▲▼ buttons, tests | **state**, **undo**, **DOM** |
-| `renderDPanel` | 616 | `() → void` | Box panel: dept/title (+ show-level toggle), multi-line person, level, headcount, annotation-key dropdown, stack toggle, ▲▼ row buttons, description, add/reorder/delete | `hcOf`, `xesc`; handlers → `mutate`, `setT`, `setHc`, `setRowShift`, `addChild`, `addSib`, `moveSib`, `delNode`, `renderDoc` / `renderDocAll`, `dSelect`, `endRowDrag`, notes editor | **DOM** |
-| `docSet` | 670 | `(key, fn) → void` | Apply a page-setting change: one undo step per field typed in + re-render page | `mutate`, `renderDoc` / Page panel inputs | **state**, **undo**, **DOM** |
-| `renderDPage` | 671 | `() → void` | Page panel: paper (A4/A3/A2), orientation, auto page height, font, scheme, language of the printed labels, header, SVG logo (pasted code, `LOGO_MAX` characters), document-code fields, notes editor, show/hide toggles | `docSet`, `docLogo`, `renderDNotes`, `msg` / `renderDocAll` | **DOM** |
-| `renderDNotes` | 732 | `() → void` | Notes list rows (key + text + delete) inside the Page panel | `docSet`, `mutate`, `renderDoc` / `renderDPage`, add/delete note | **DOM** |
-| `startRowDrag` | 748 | `(id, e) → Drag` | Begin a vertical drag of a box between rows: remember start y, page top, natural row and the current `rowShift` (`shift0`); the drag in progress is kept in `rowDragNow` | — / doc pointerdown | **view-state** |
-| `abortRowDrag` | 754 | `() → boolean` | Ctrl+Z while the mouse is held: the drag dies at once. Returns true when the box had already moved (then cancelling the drag is all undo does) | `renderDoc` / `travel` | **view-state**, **DOM** |
-| `moveRowDrag` | 764 | `(d, e) → void` | Drag step: after a 6 px threshold, pointer y → target row (never above the natural row) → PREVIEW only (`docRowDrag.shift`) + redraw with row guides; the document is not touched while dragging | `rowPitch`, `renderDoc` / doc pointermove | **view-state**, **DOM** |
-| `endRowDrag` | 773 | `(d) → void` | Release: exactly ONE `mutate` writes `rowShift` when the preview differs from the start (one undo step, dirty, unsaved-changes warning); dropped on the original row → nothing is written, only the guides disappear | `mutate`, `renderDoc`, `renderDPanel` / doc pointerup | **state**, **undo**, **DOM** |
-| `cancelRowDrag` | 780 | `(d) → void` | pointercancel during a row drag: discard the preview and redraw; the document, history and dirty are untouched | `renderDoc` / doc pointercancel | **DOM** |
-| `docPrint` [PUBLIC] | 787 | `() → void` | Set the paper size and open the print dialog; afterwards repeat the print warning, if any | `docIssue`, `setPrintPage`, `msg` / `#bPrint` | **DOM**, print dialog |
-| `netErr` | 793 | `(what: string) → Error` | Error marked `net`, so the toast can say "check your connection and try again" | — / `loadScript`, `loadPdfFont` | pure |
-| `loadScript` | 796 | `(src) → Promise` | Inject a `<script>` and resolve on load; a failed one is removed | `netErr` / `loadPdfLibs` | **DOM** |
-| `loadPdfLibs` | 802 | `() → Promise` | Lazy-load vendored jsPDF + svg2pdf once; a failure is not remembered, the next click tries again | `loadScript` / `docPdf` | **DOM** |
-| `bufToB64` | 807 | `(buf: ArrayBuffer) → string` | Base64-encode a font file for jsPDF's virtual FS | — / `loadPdfFont` | pure |
-| `loadPdfFont` | 813 | `(famName) → Promise<{file,style,buf,b64}[]>` | Fetch the 4 Liberation TTF styles for a family once (Vietnamese glyphs; metric-compatible with Arial / Times New Roman); a failure is not remembered | `fetch`, `bufToB64`, `netErr` / `docPdf` | network |
-| `registerPdfFaces` | 824 | `(alias, fonts) → Promise` | Register the very font files that will be embedded with the browser under the alias used by the export SVG, BEFORE measuring: otherwise the browser measures with a narrower substitute and wrapping, shrinking and centring in the PDF are wrong. Replaces the previous set of the same alias | `FontFace` / `docPdf` | **DOM** (`document.fonts`) |
-| `loadLocalFont` | 841 | `(family?: string) → Promise<font[]|null>` | Fetch the 4 styles of the selected screen font (Arial / Times New Roman) from the user's computer via the Local Font Access API (Chrome/Edge, one permission prompt, must start inside the click); null when unsupported / denied / a style is missing / the permission prompt is not answered within 20 s / a file is not TrueType (OTF/CFF, TTC). Only a hit is cached per family | `bufToB64` / `docPdf` | **I/O** (local fonts) |
-| `docPdf` [PUBLIC] | 859 | `() → Promise` | Download the page as a vector PDF at the real page size: disable `#bPdf` with running dots; fonts = the real local font when `loadLocalFont` delivers it, else Liberation, registered with the browser and embedded under the same alias; unreadable local bytes → retried with Liberation; toast says which font was embedded, or that the network failed; button restored afterwards. Inner `render`, `draw` | `loadPdfLibs`, `loadLocalFont`, `loadPdfFont`, `registerPdfFaces`, `buildDocSvg`, `msg` / `#bPdf` | **DOM**, **DL** |
+| `draftStore` | 10 | `(mode: IDBTransactionMode, fn: (st: IDBObjectStore) => IDBRequest): Promise<any>` | Run one request on the draft store (IndexedDB `orgbuilder` / `drafts`), opening it the first time; writes are committed at once because the page may close right after | `draftWrite`, `draftDrop`, `draftOffer` | **I/O** (IndexedDB) |
+| `draftLock` | 25 | `(id: string): string` | Name of the Web Lock a tab holds for its draft as long as it is open | `holdDraft`, `draftOffer` | pure |
+| `holdDraft` | 27 | `(id: string): void` | Hold the lock of a draft as long as this tab is open | `draftWrite` | Web Lock |
+| `freeDraft` | 31 | `(id: string): void` | Let go of that lock | `draftDrop` | Web Lock |
+| `heldDrafts` | 33 | `(): Promise<Set<string>>` | Names of the draft locks held by all open tabs | `draftOffer` | **I/O** |
 
-## `12-wiring.js`
+### `platform/fonts.js`
 
-| Function | Line | Signature | Purpose | Calls / Called by | Side effects |
+Fonts of the printed page: measuring in mm, loading the files to embed.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
 |---|---|---|---|---|---|
-| `showTab` [PUBLIC] | 56 | `(which: 'org'\|'vline'\|'rules'\|'flow') → void` | Switch visible tab of the flow module (+ remember `curTab`, `<html data-tab>` for the print rules), set active button; draw the tab if something changed since it was last drawn | `renderTab` (when the tab is stale) / 4 tab buttons, `showModule`, `gotoCell` | **DOM** |
-| `wireCollapse` | 112 | `(btnId, bodyId, secId?, startOpen?) → void` | Generic section collapse toggle (▴/▸ + `.collapsed` class); inner `apply`. Used for result card, CIG card (starts collapsed), palette card | — / init (3 calls) | **DOM** |
-| `refreshStateLabels` | 132 | `() → void` | Re-derive all state-dependent button labels (i18n-safe) | `t` / toggles, `applyStatic`, `applyTblCollapsed` | **DOM** |
-| `applyTblCollapsed` | 227 | `() → void` | Apply hierarchy-table collapsed state (defaults collapsed); draws the table when it is opened | `renderTable`, `refreshStateLabels` / `#bTgl`, init | **DOM** |
-| `showModule` [PUBLIC] | 241 | `(m: 'landing'\|'flow'\|'doc') → void` | Switch top-level module: landing hides the header and runs `landingEnter`; flow tabs / doc page render their target; keep `location.hash` in sync | `showTab`, `renderDocAll`, `dZoomFit` / landing cards, `#bHome`, hashchange, init | **state** (`MOD`), **DOM** |
-| `moduleFromHash` | 255 | `() → string` | Module named by `location.hash` (`#doc` / `#flow`), else landing | — / init, hashchange | pure |
-| `landingEnter` | 262 | `() → void` | Landing shown: clear the choosing state; auto-open the intro popup once per version (`localStorage ob_seen` ≠ `APP_VER`) and once per session, else replay the halves slide-in | `openModal`, `replay` / `showModule` | **DOM** |
-| `openModal` | 269 | `(mode: 'intro'\|'log'\|'about') → void` | Open the popup in one of three layouts; blur + `inert` the landing behind it; focus the box itself (no focus ring) | — / `landingEnter`, corner buttons | **DOM** |
-| `closeModal` | 276 | `() → void` | Close the popup (guarded against double close), store `ob_seen = APP_VER`, lift blur/inert after the exit transition; intro mode replays the halves slide-in | `replay` / popup buttons, Esc, Enter, overlay click | **DOM**, localStorage |
-| `chooseModule` | 287 | `(h: HTMLElement, m: string) → void` | Landing half clicked: expand it to full width, then `showModule(m)` after the transition (immediately under reduced motion) | `showModule` / `#bModDoc`, `#bModFlow` | **DOM** |
-| `setPrintPage` | 310 | `() → void` | Before every print (button, Ctrl+P, browser menu): `@page` = the document's paper in the layout module, A4 landscape in the flow module, plus the scale of the chart / vertical tree / hierarchy table (`--pz`, `--pvz`, `--ptz`) | `docPageSize` / `docPrint`, `beforeprint` | **DOM** |
+| `textW` | 16 | `(str: string, size: number, weight: string \| null, style: string \| null, fam: string): number` | Width of a text in mm, measured with a canvas | `wrapText`, `svText`, `drawHead`, `drawBox` | pure (cached context) |
+| `bufToB64` *local* | 29 | `(buf: ArrayBuffer): string` | Base64-encode a font file for jsPDF's virtual FS | `loadPdfFont`, `loadLocalFont` | pure |
+| `loadPdfFont` | 36 | `(famName: string): Promise<PdfFont[]>` | Fetch the 4 Liberation TTF styles for a family once (Vietnamese glyphs; metric-compatible with Arial / Times New Roman); a failure is not remembered | `docPdf` | network |
+| `registerPdfFaces` | 48 | `(alias: string, fonts: PdfFont[]): Promise<void>` | Register the very font files that will be embedded with the browser under the alias used by the export SVG, BEFORE measuring: otherwise the browser measures with a narrower substitute and wrapping, shrinking and centring in the PDF are wrong. Replaces the previous set of the same alias | `docPdf` | **DOM** (`document.fonts`) |
+| `loadLocalFont` | 66 | `(family?: string): Promise<PdfFont[] \| null>` | Fetch the 4 styles of the selected screen font (Arial / Times New Roman) from the user's computer via the Local Font Access API (Chrome/Edge, one permission prompt, must start inside the click); null when unsupported / denied / a style is missing / the permission prompt is not answered within 20 s / a file is not TrueType (OTF/CFF, TTC). Only a hit is cached per family | `docPdf` | **I/O** (local fonts) |
 
-Also: pan IIFEs for the org and vertical-line canvases (drag-to-pan, wheel → `animateZoomTo`), the doc-page pointer IIFE (row drag, background pan, wheel → `dAnimateZoomTo`), the global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z listener (skipped inside `[data-own-undo]`: paste boxes and filters), ~40 direct button handlers (tabs, zoom, save/open, copy, paste boxes, module cards), the popup handlers (close buttons, corner buttons, overlay click, Esc / Enter), the Copy buttons (`groupsTsv` / `fcsTsv` → `copyText`), `onbeforeunload` (writes the draft, warns whenever `dirty`), `visibilitychange` (writes the draft), and the init sequence `seedRules(); version labels from APP_VER; applyStatic(); applyTblCollapsed(); docButtons(); showModule(moduleFromHash()); draftOffer();`, then on `load` the registration of `sw.js` (it is asked to compare its stored copy with the server on every visit).
+### `platform/lang.js`
+
+The language of the interface, and looking up a text.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `useLang` | 7 | `(l: Lang): void` | Switch the language of the interface and remember it | `setLang` | **view** (`LANG`), **LS** |
+| `t` | 9 | `(k: TextKey): string` | Translate key against `STR[LANG]`, fall back to `vi`, then key itself | everywhere | pure |
+| `tf` | 11 | `(k: TextKey, p: Record<string, any>): string` | Translate + interpolate `{name}` placeholders | everywhere | pure |
+
+### `platform/pdf.js`
+
+SVG → PDF (jsPDF + svg2pdf).
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `loadPdfLibs` | 6 | `(): Promise<any>` | Lazy-load vendored jsPDF + svg2pdf once; a failure is not remembered, the next click tries again | `docPdf` | **DOM** |
+| `svgToPdf` | 13 | `(svg: SVGElement, w: number, h: number, alias: string, fonts: PdfFont[]): any` | SVG page → jsPDF document at that page size, with these fonts embedded under `alias` | `docPdf` | **DOM** (hidden holder while it runs) |
+
+### `platform/strings.js`
+
+The two dictionaries `STR.vi` and `STR.en`.
+
+## `app/`: what the user can do
+
+Every change goes through `mutate`; reaches the screen only through `port`. Runs in Node as well.
+
+### `app/drafts.js`
+
+Keeping a draft of unsaved work.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `draftFail` *local* | 19 | `(): void` | Drafts cannot be written: switch them off and say so once | `draftWrite`, `draftDrop` | **view** (`drafts.off`), toast |
+| `draftSoon` | 23 | `(): void` | Schedule a write, at most one per second | `docChanged` | timer |
+| `draftFlush` | 24 | `(): Promise<any>` | Write now what is scheduled: the tab is being hidden or closed, or another document is about to be opened | `docNow`, `initShell` | **I/O** |
+| `draftWrite` | 25 | `(): Promise<any>` | Write the unsaved document as this tab's draft; when nothing is unsaved, delete the draft instead | `draftSoon`, `draftFlush`, `draftRestore`, `docSaved` | **I/O**, **view** (`session.draftId`) |
+| `draftDrop` | 34 | `(id: string): Promise<void>` | Delete a draft and release its lock | `draftWrite`, `draftOffer`, `draftDiscard`, `draftRestore` | **I/O** |
+| `draftOffer` | 38 | `(): Promise<void>` | When the app opens: drafts that no open tab holds were left behind → `drafts.list` (the 10 latest; older ones are deleted) | `main.js` | **I/O**, **view** |
+| `draftDiscard` | 48 | `(d: Draft): boolean` | Delete a draft after a confirmation; false = the user said no | `renderDrafts` | **I/O**, **view** |
+
+### `app/files.js`
+
+Save, open, restore a draft, copy, export.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `saveJSON` | 18 | `(): Promise<void>` | Save the document. Chrome / Edge: save dialog (suggests the last name and folder); it counts as saved only after the file is written AND nothing changed meanwhile; closing the dialog or a write error leaves it unsaved and says so. Other browsers, or when the dialog is not allowed: download. A second click while the dialog is open does nothing. Once saved, the draft is deleted | `initShell` | **DL** / file, **view** (`session`) |
+| `loadJSON` | 44 | `(file: File): void` | Read file → parse → `applyState` → `docOpened` → redraw. An unsaved document that was open stays as an undo step. A rejected file shows the reason and changes nothing; dropped references, and cells where "Others" now covers more branches (`restGains`), are counted in the toast; warns when the file is newer than `SCHEMA_V` | `initShell` | **doc**, **undo**, **view** |
+| `draftRestore` | 63 | `(d: Draft): boolean` | Open a draft in this tab, still unsaved and as a new draft; the old one is deleted only after the new one has been written. Work that was open and unsaved stays as an undo step; false = nothing was opened | `openDraft` | **doc**, **undo**, **I/O** |
+| `copy` *local* | 77 | `(txt: string, okMsg: string): void` | Copy a text and say so, or say that the browser refused | `copyTable`, `copyGroups`, `copyFcs`, `copyFlowTable` | **CB**, toast |
+| `copyTable` | 78 | `(): void` | Copy the hierarchy table; the toast says how many boxes are hidden | `initOrg` | **CB** |
+| `copyGroups` | 84 | `(): void` | Copy the FC-group table | `initFlow` | **CB** |
+| `copyFcs` | 85 | `(): void` | Copy the Fund Center table | `initFlow` | **CB** |
+| `copyFlowTable` | 86 | `(): void` | Copy result TSV; the toast says how many places still lack an approver | `initResult` | **CB** |
+| `exportDrawio` | 91 | `(): void` | Download the visible chart as a .drawio file; the toast says how many boxes were left out | `initOrg` | **DL** |
+
+### `app/flow.js`
+
+What the user can do on FC groups and Fund Centers.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `addGroup` | 12 | `(after?: (id: string) => void): void` | Append a group; `after` gets its id | `initFlow` | **undo** |
+| `addFc` | 17 | `(after?: (id: string) => void): void` | Append a Fund Center; `after` gets its id | `initFlow` | **undo** |
+| `delGroup` | 22 | `(id: string, after?: After): void` | Delete a group; its Fund Centers stay, without a group | `dropGroup` | **undo** |
+| `delFc` | 24 | `(id: string, after?: After): void` | Delete a Fund Center | `dropFc` | **undo** |
+| `key` *local* | 27 | `(kind: string, id: string, field: string): string` | Undo key of a field that is typed in (typing goes on = same step); null for a choice | `editGroup`, `editFc` | pure |
+| `editGroup` | 29 | `<K extends keyof FcGroup>(id: string, field: K, v: FcGroup[K], after?: After): void` | Write one field of a group; typing in the same field is one undo step | `groupRow` | **undo** |
+| `editFc` | 31 | `<K extends keyof Fc>(id: string, field: K, v: Fc[K], after?: After): void` | Write one field of a Fund Center, in the same way | `fcRow` | **undo** |
+| `importGrpPaste` | 37 | `(txt: string, header?: boolean): string[]` | Paste FCG rows from Excel: `parsePaste` → `mergeGroupRows` → toast with the counts. Returns the lines to look at again, null when nothing was imported | `initFlow` | **undo** |
+| `importPaste` | 41 | `(txt: string, header?: boolean): string[]` | Paste FC rows in the same way: `mergeFcRows` | `initFlow` | **undo** |
+| `paste` *local* | 47 | `<S extends { notes: PasteNote[] }>(txt: string, header: boolean \| undefined, merge: (rows: string[][]) => S, summary: (st: S) => string): string[]` | What the two have in common. An unclosed quote or an empty paste imports nothing and says why | `importGrpPaste`, `importPaste` | **undo** |
+| `checkList` | 58 | `(S: ApprovalState): RuleIssue[]` | `ruleIssues`, plus the one-time note for a file saved before v12 (`restGains`) | `renderCheck` | pure (reads the document) |
+
+### `app/org.js`
+
+What the user can do on the org tree (chart tab and printed page).
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `addRoot` | 11 | `(): void` | New top box, selected with the cursor in it | `initOrg`, `initPagePanel` | **undo** |
+| `addChild` | 16 | `(pid: string): void` | New child; says so when the parent's typed headcount gives way to the sum of its children | `renderPanel`, `renderDPanel` | **undo** |
+| `addSib` | 23 | `(id: string): void` | New box right after this one | `renderPanel`, `renderDPanel` | **undo** |
+| `showNew` *local* | 29 | `(id: string): void` | A box just added outside the branch being shown alone would be invisible: show the whole chart and say so (flow module only) | `addChild`, `addSib` | **doc** (`focusId`) |
+| `delNode` | 33 | `(id: string): void` | Delete a box and everything below it (asks when it has children) and tell in ONE toast which groups lost their BMO, which role boxes / rule cells went and who now reports to someone else on the vertical tree; the box fades out on the canvas | `renderPanel`, `renderDPanel` | **undo** |
+| `editNode` | 49 | `(id: string, field: keyof OrgNode, v: any, after?: After): void` | Write one field of a box; typing in the same text field is one undo step | `renderPanel`, `renderDPanel` | **undo** |
+| `setT` | 51 | `(id: string, lv: Level): void` | Change the level; says how many boxes below were raised with it | `renderPanel`, `renderDPanel` | **undo** |
+| `toggleStar` | 53 | `(id: string): void` | Toggle ★ BMO | `renderPanel` | **undo** |
+| `setBranch` | 55 | `(id: string, kind: OrgNode['br']): void` | Set the branch mark (many boxes may share one kind) | `renderPanel` | **undo** |
+| `moveSib` | 57 | `(id: string, dir: Dir): void` | Reorder among siblings; on the printed page it swaps with the nearest sibling of the same kind (stacked / spread), so a click always has a visible effect | `renderPanel`, `renderDPanel` | **undo** |
+| `setRowShift` | 63 | `(id: string, v: number, after?: After): void` | Set how many extra rows a box is pushed down on the printed page (≥ 0); boxes below follow | `endRowDrag`, `renderDPanel` | **undo** |
+| `toggleCollapse` | 70 | `(id: string): void` | Fold or unfold a branch; says so when the branch being shown alone had to be let go | `nodeEl`, `renderPanel` | **undo** |
+| `setFocus` | 75 | `(id: string): void` | Show one branch alone | `renderPanel` | **undo** |
+| `clearFocus` | 76 | `(): void` | Show the whole chart again | `unfocus` | **undo** |
+
+### `app/page.js`
+
+Page settings, notes on the page, language.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `docSet` | 10 | `(path: string, v: any, after?: After): void` | Change a page setting; one undo step per field typed in, and the "Show on the page" boxes count as one field | `renderDPage` | **undo** |
+| `addNote` | 12 | `(after?: After): void` | New note | `renderDPage` | **undo** |
+| `editNote` | 14 | `(i: number, field: 'key' \| 'text', v: string, after?: After): void` | Write the letter or the text of a note | `renderDNotes` | **undo** |
+| `delNote` | 16 | `(i: number, after?: After): void` | Delete a note | `renderDNotes` | **undo** |
+| `setLang` | 19 | `(l: Lang): void` | Switch the language of the interface and redraw everything. The printed labels of a blank document follow it; otherwise they keep the language of the document (a toast says so in the layout module) | `initShell` | **view**, **LS**, **DOM**; `doc.lang` when blank, outside the history |
+
+### `app/ports.js`
+
+`port`: what only the screen or the browser can do. `main.js` plugs in the real functions, tests plug in recorders.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `msg` | 16 | `(s: string): void` | Say something in the toast, through the port | `draftFail`, `saveJSON`, `loadJSON`, `draftRestore`, `copy`, `copyTable`, `copyGroups` and 24 more | toast |
+
+### `app/rules.js`
+
+What the user can do on the rule tables.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `chipKey` | 13 | `(flow: Flow, col: Step, scope: Scope): string` | Animation id of the chip in a matrix cell (`chip:<flow>:<col>:<scope>`) for `animNextBox` / `takeAnim` | `dropRole`, `cycleScope`, `chipEl` | pure |
+| `dropRole` | 15 | `(flow: Flow, col: Step, rid: string): void` | Drop a role box into a cell: empty / "All" cell or vertical-line mode → "All" (the toast names who was replaced); cell with branch scopes → first free scope, refused with a toast when all are taken; queues the `land` animation | `renderMatrix` | **undo** |
+| `cycleScope` | 32 | `(flow: Flow, col: Step, scope: Scope): void` | Move a chip to the next FREE scope (ALL → VH → SM → BO → IT → AC → REST). ALL is reachable only when the chip is alone in the cell, so another branch's approver is never removed; a full cell refuses with a toast; the "BMO below approves" tick moves along; queues the `flip` animation | `chipEl` | **undo** |
+| `removeAssign` | 42 | `(flow: Flow, col: Step, scope: Scope): void` | Remove one box from a cell; in a CIG, removing the last approver of an inherited cell means "No such step" for that CIG, said in a toast | `chipEl` | **undo** |
+| `setSelfPd` | 51 | `(flow: Flow, col: Step, scope: Scope, on: boolean): void` | Tick "BMO below approves" on one chip of one cell | `chipEl` | **undo** |
+| `followCommon` | 53 | `(flow: Flow, col: Step): void` | ↺: one cell of the selected CIG follows Common again | `renderMatrix` | **undo** |
+| `followCommonAll` | 54 | `(): void` | Every own cell of the selected CIG (mode in use) follows Common again; the toast says how many | `initRules` | **undo** |
+| `addFreeRole` | 62 | `(): void` | New empty role box | `initRules` | **undo** |
+| `addNodeRole` | 64 | `(nid: string): void` | New role box linked to a chart box; refused when there is one already | `initRules` | **undo** |
+| `editRole` | 70 | `(id: string, field: 'title' \| 'person', v: string, after?: After): void` | Write title or person of a role box | `renderRolePalette` | **undo** |
+| `deleteRole` | 72 | `(id: string): void` | Delete a role box (asks when cells use it) and take it out of every cell | `renderRolePalette` | **undo** |
+| `setRuleMode` | 80 | `(m: Doc['ruleMode']): void` | Resolve by flow or by vertical line | `initRules` | **undo** |
+| `setCurCig` | 82 | `(id: string): void` | Choose which rule table the matrix shows. Opening a CIG changes nothing in the document | `renderCigToggle`, `gotoCell` | **view** (`V.curCig`), **DOM** |
+| `addCig` | 83 | `(): void` | Append a CIG | `initRules` | **undo** |
+| `editCig` | 85 | `(id: string, field: 'code' \| 'name', v: string, after?: After): void` | Write code or name of a CIG | `renderCigs` | **undo** |
+| `delCig` | 87 | `(id: string): void` | Delete a CIG and its own rules in both modes (asks first) | `renderCigs` | **undo** |
+
+### `app/state.js`
+
+What the screen may read: `D` (document, read-only), `V` (where the user is), `session` (what belongs to the open document: file name, unsaved flag, draft).
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `markStale` | 32 | `(): void` | Mark all four tabs of the flow module as out of date (the data changed since they were drawn) | `docChanged`, `renderAll` | **view** (`staleTabs`) |
+| `animNextBox` | 34 | `(id: string, cls: string): void` | Queue a one-shot animation class for the element with this id at the next draw (box pop / flash, chip land / flip) | `delNode`, `dropRole`, `cycleScope`, `vImport`, `pickBox`, `dSelect` | **view** (`V.anim`) |
+| `takeAnim` | 36 | `(id: string): string` | The queued class if it is for this id, else an empty string; taken once, so a redraw while typing never replays it | `renderCanvas`, `buildDocSvg`, `chipEl`, `renderVline` | **view** (`V.anim`) |
+| `keepView` | 37 | `(): void` | The user stays where they are: the selected box, person and CIG are dropped only when they no longer exist | `mutate`, `restore`, `travel` | **view** |
+
+### `app/store.js`
+
+`mutate`, the single door for data changes; Undo / Redo; replacing the whole document.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `curMap` *local* | 26 | `(): Map<string, string>` | `docMap` as it was after the last change; reused as the "before" of the next one instead of being taken again | `mutate`, `isDirty`, `travel` | **view** (`H.docSnap`) |
+| `mutate` | 34 | `<T>(key: string \| null, fn: () => T, after?: After): T` | **The single door for every data change, a transaction**: `fn` → `checkInvariants` → COMMIT the changes found by `docDiff` → redraw with `after` (default `port.draw`). `fn` throwing or breaking an invariant puts the document back, toasts, and rethrows; a call that changes nothing writes nothing | `addGroup`, `addFc`, `delGroup`, `delFc`, `editGroup`, `editFc`, `paste` and 38 more | **undo**, **view**, **DOM** |
+| `offRecord` | 45 | `(fn: () => void): void` | A change that is not the user's: no undo step, not unsaved. Only for the language of a blank document | `setLang` | **doc** |
+| `restore` *local* | 47 | `(map: Map<string, string>): void` | Put the document back to a map, and keep the selection where it still exists | `mutate`, `travel` | **doc**, **view** |
+| `commit` *local* | 49 | `(key: string \| null, ch: Change[], before: Map<string, string>): void` | Write one history step. Edits with the same key extend the last step until typing pauses for more than 3 s (`TYPE_GAP`); typing something and removing it again leaves no step. Empties the redo stack | `mutate` | **undo**, **view** (`session.dirty`) |
+| `addStep` *local* | 61 | `(s: UndoStep): void` | Push a step, keep the last 200 (`UNDO_MAX`) | `commit`, `docOpened` | **undo** |
+| `isDirty` *local* | 62 | `(): boolean` | Does the document differ from the file it was saved to or opened from? | `commit`, `travel` | pure (reads the document) |
+| `docChanged` | 64 | `(): void` | What must follow EVERY change of the document, wherever it comes from: tabs become out of date, a draft is scheduled, the header buttons are updated | `loadJSON`, `draftRestore`, `commit`, `travel` | **view**, timer, **DOM** |
+| `undo` | 66 | `(): void` | One step back | `initShell` | **undo**, **doc**, **DOM** |
+| `redo` | 67 | `(): void` | One step forward | `initShell` | **undo**, **doc**, **DOM** |
+| `travel` *local* | 69 | `(from: UndoStep[], to: UndoStep[], dir: 1 \| -1): void` | Shared by undo and redo: apply one step, keep the selection, and say in the toast where the change is when it is not on the open screen. A step that fails leaves the document as it was | `undo`, `redo` | **undo**, **doc**, **DOM** |
+| `applyState` | 89 | `(d: any): { dropped: string[], old: boolean }` | `readDoc` → the open document. Throws and changes nothing when the data is refused; drops the selection | `loadJSON`, `draftRestore`, `docSwap` | **doc**, **view** |
+| `docNow` | 96 | `(): { txt: string, file: { name: string, handle: any }, oldRules: boolean, dirty: boolean, clean: Map<string, string>, draft: string }` | The open document with everything that belongs to it (file name, unsaved flag, draft), after writing its pending draft | `loadJSON`, `draftRestore`, `docSwap` | **I/O** (draft) |
+| `docSwap` *local* | 101 | `(d: DocCopy): { txt: string, file: { name: string, handle: any }, oldRules: boolean, dirty: boolean, clean: Map<string, string>, draft: string }` | Replace the open document by `d` and return the one that was open (undo / redo of opening a file) | `travel` | **doc**, **view** (`session`) |
+| `docOpened` | 110 | `(prev: DocCopy, file: Session['file'], old: boolean): void` | Another document has just been loaded. If the previous one was unsaved it becomes a history step and its older steps stay; otherwise the history starts empty | `loadJSON`, `draftRestore` | **undo**, **view** (`session`) |
+| `docSaved` | 116 | `(): void` | The document is in the file now: nothing unsaved, the draft goes, the next edit is a new undo step | `saveJSON` | **view** (`session`), **I/O** |
+
+### `app/text.js`
+
+Data → text for the reader: labels, names, tables, explanations, error messages.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `flowLabel` | 19 | `(f: string): string` | Display label for a flow key (`Xanh`→`Green` in EN); data key unchanged | `removeAssign`, `issueText`, `flowTsv`, `resBlock`, `issueView`, `renderMatrix` | pure |
+| `colLabel` | 21 | `(c: string): string` | Display label for a matrix column (`TĐ1`→`R1` in EN) | `removeAssign`, `issueText`, `flowTsv`, `applyStatic`, `renderFlowResult`, `issueView` | pure |
+| `segLabel` | 23 | `(s: Scope): string` | Display label for scope/branch (`VH`→`Vận hành`/`Operations`) | `stepText`, `whyText`, `flowBlocks`, `issueText`, `nodeEl`, `renderPanel`, `issueView` and 2 more | pure |
+| `dispName` | 27 | `(n: { dept: string, title: string, person: string }): string` | Best display name: dept → title → person → "(empty)" | `addChild`, `delNode`, `whyText`, `flowBlocks`, `groupsTsv`, `noteText`, `vBoxName` and 4 more | pure |
+| `cellText` | 29 | `(n: Frozen<OrgNode>): string` | Multi-line box text incl. ★ marker, for table cells & tooltips | `buildGrid`, `nodeEl` | pure |
+| `roleText` *local* | 35 | `(n: Frozen<OrgNode>): string` | "title/dept ⏎ person" — approver cell text | `roleBoxText`, `stepText` | pure |
+| `vname` | 39 | `(v: Frozen<VNode>): string` | Short name of a vertical-line node for messages: person → title → dept → "(empty)" | `delNode` | pure |
+| `someNames` | 42 | `(list: string[]): string` | Names for a toast: up to 3 different ones, then "(+n)" | `delNode` | pure |
+| `roleBoxText` | 44 | `(rb: Frozen<RoleBox> \| FixedBox \| null): string` | Full multi-line text of a role box (fixed / node-linked / free) | `stepText`, `chipTip` | pure |
+| `rolePair` | 56 | `(rb: Frozen<RoleBox> \| FixedBox \| null): { t: string, p: string }` | Title+person pair for chips/palette | `roleBoxName`, `chipEl`, `patchRoleChips`, `renderRolePalette` | pure |
+| `roleBoxName` | 68 | `(rb: Frozen<RoleBox> \| FixedBox \| null): string` | Short name (title part) | `dropRole`, `deleteRole`, `renderRolePalette` | pure |
+| `groupLabel` | 70 | `(g: Frozen<FcGroup>): string` | `"CODE · Name"` label | `flowBlocks`, `fillGroupSelect`, `patchGroupOptionLabels` | pure |
+| `cigCode` | 72 | `(id: string): string` | Code of a CIG for labels | `dropRole`, `removeAssign`, `followCommonAll`, `scenName`, `whyText`, `flowBlocks`, `issueText` and 3 more | pure |
+| `scenName` *local* | 74 | `(id: string): string` | "Common" or the code of the CIG | `scenLabel`, `elsewhere` | pure |
+| `scenLabel` | 76 | `(id: string): string` | "Common", or "CI-SM · 2" when the CIG has 2 own cells | `renderCigToggle` | pure |
+| `stepText` | 81 | `(S: ApprovalState, r: StepResult): string` | Text of one resolved step: approver, "—" (no such step), or what is missing | `issueText`, `flowTsv`, `renderFlowResult` | pure |
+| `whyText` | 97 | `(S: ApprovalState, r: StepResult): string` | Why this approver (or why none): Common or own rule, branch and the box that carries it, scope used, delegation | `explainCell` | pure |
+| `resModeText` | 116 | `(): string` | "Resolved by: Flow / Vertical line", shown above the result, on paper and in the copied table | `flowTsv`, `renderFlowResult` | pure (reads the document) |
+| `flowBlocks` | 120 | `(S: ApprovalState): FlowBlock[]` | Blocks of the result: per group (default) or per FC, one per CIG when the group splits by CIG. The head states BMO, branch, FCs and which CIGs have rules of their own | `flowTsv`, `renderFlowResult` | pure |
+| `issueText` | 150 | `(S: ApprovalState, x: RuleIssue): string` | One entry of the rule check as a sentence | `issueView` | pure |
+| `codeName` | 156 | `(o: { code: string, name: string }): string` | Code of a group, Fund Center or CIG, else its name | `delNode`, `issueText`, `noteText`, `issueView` | pure |
+| `buildGrid` | 160 | `(L: ChartLayout): { header: string[], rows: any[][] }` | Hierarchy table as a grid; `—` marks pass-through levels | `tsv`, `renderTable` | pure |
+| `tsv` | 171 | `(): string` | Hierarchy table as TSV | `copyTable` | pure |
+| `groupsTsv` | 178 | `(): string` | TSV of the FC-group table (code, name, BMO person) for the Copy button | `copyGroups` | pure (reads the document) |
+| `fcsTsv` | 186 | `(): string` | TSV of the FC table incl. a 4th FCG-code column, so copy → paste round-trips by code | `copyFcs` | pure (reads the document) |
+| `flowTsv` | 195 | `(): string` | Whole result table as TSV (same labels as UI; the first header cell also says which rule mode was used) | `copyFlowTable` | pure |
+| `errText` | 209 | `(e: any): string` | A `DataError` as a sentence saying what is wrong and where; any other error gives its own message | `loadJSON`, `draftRestore`, `paste` | pure |
+| `noteText` | 217 | `(x: PasteNote): string` | A pasted line to look at again, as a sentence that says what was kept | `paste` | pure |
+| `elsewhere` | 232 | `(ch: Change[]): string` | Names the tab (and the CIG) a step changed, only when nothing of it is on the open screen | `travel` | pure |
+
+### `app/vline.js`
+
+What the user can do on the vertical-line tree.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `vAddRoot` | 10 | `(): void` | New person at the top, selected | `initVline` | **undo** |
+| `vAdd` | 12 | `(pid: string): void` | New person below this one, selected | `renderVPanel` | **undo** |
+| `vAddSib` | 14 | `(id: string): void` | New person after this one, selected | `renderVPanel` | **undo** |
+| `vImport` | 16 | `(nid: string): void` | Put a ★ box of the chart below the selected person; the superior stays selected so several people can be imported under them | `initVline` | **undo** |
+| `vEdit` | 22 | `(id: string, field: 'dept' \| 'title' \| 'person', v: string, after?: After): void` | Write one field of a person typed by hand | `renderVPanel` | **undo** |
+| `vMove` | 24 | `(id: string, dir: Dir): void` | Reorder among siblings | `renderVPanel` | **undo** |
+| `vDel` | 26 | `(id: string): void` | Remove a person and everyone below (asks when there are some) | `renderVPanel` | **undo** |
+| `vBoxName` *local* | 31 | `(id: string): string` | Name of a person for the confirmation | `vDel` | pure |
+
+## `ui/`: the screens
+
+Reads `D` and `V`, calls functions of `app/`, redraws what changed. Never writes the document.
+
+### `ui/dom.js`
+
+Shared tools: `$`, `keyed` (kept elements), SVG and table helpers, toast.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `$` | 6 | `(id: string): AnyEl` | `getElementById` shorthand | everywhere | pure (read DOM) |
+| `toast` | 11 | `(s: string): void` | Show a text in the toast `#msg` (ink pill at the bottom); it stays 3.5 s, longer for long texts (up to 10 s) | `main.js` | **DOM**, timer |
+| `replay` | 17 | `(el: HTMLElement \| null, cls: string): void` | Restart a CSS animation class on an element (remove class, force reflow, add again) for elements that never pass through display:none | `landingEnter`, `closeModal`, `applySelDom` | **DOM** |
+| `debounce` | 19 | `(fn: () => void, ms: number): () => void` | Standard trailing debounce | `refreshFlowResultSoon`, `initResult` | pure (returns closure w/ timer) |
+| `upperOnBlur` | 26 | `(el: AnyEl): void` | Upper-case a field when the user leaves it. While typing only CSS shows capitals (the data is stored in capitals), because rewriting the field in the middle of an input-method composition duplicates letters | `renderPanel`, `renderDPanel`, `renderVPanel` | **DOM** (listener) |
+| `markHit` | 28 | `(el: Element \| null): void` | Blue outline around the place just jumped to, gone after 1.8 s | `gotoRow`, `gotoCell` | **DOM** |
+| `wireCollapse` | 35 | `(btnId: string, bodyId: string, secId?: string, startOpen?: boolean): void` | Generic section collapse toggle (▴/▸ + `.collapsed` class); inner `apply`. Used for result card, CIG card (starts collapsed), palette card | `initPagePanel`, `initResult`, `initRules` | **DOM** |
+| `sv` | 50 | `(name: string, attrs?: Record<string, any> \| null, parent?: Element): SVGElement` | Create an SVG element with attributes, optionally appended | `logoImage`, `renderCanvas`, `svText`, `newPage`, `drawHead`, `drawBox`, `drawDesc` and 3 more | pure (creates elements) |
+| `put` | 58 | `(el: Element, k: string, v: any): void` | Set an attribute only when its value differs | `putClass`, `renderCanvas`, `buildDocSvg`, `renderVline`, `renderMinimap`, `miniSel` | **DOM** |
+| `keyed` | 63 | `<E extends Element>(host: KeyedHost, keys: string[], mark: (k: string) => any, make: (k: string) => E): Map<string, { mark: any, el: E }>` | Children of `host` kept by key. `mark(k)` = everything that decides how the element looks: same mark as last time → same element, otherwise `make(k)`. Missing keys are removed, DOM order = `keys`, foreign children are left alone, a language change rebuilds all | `renderCanvas`, `buildDocSvg`, `renderFlowResult`, `winTable`, `renderMinimap` | **DOM** |
+| `putClass` | 84 | `(el: Element, base: string, anim: string): void` | Class of a kept element plus a one-shot animation class, restarted when it is already there | `renderCanvas`, `buildDocSvg` | **DOM** |
+| `tableFrame` | 91 | `(host: HTMLElement, cls: string, head: string[], width: (i: number) => string): HTMLElement` | Empty scrolling table with fixed columns and one header row | `renderTable`, `renderFlowResult` | **DOM** |
+
+### `ui/draftcard.js`
+
+The card that offers drafts left behind.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `renderDrafts` | 11 | `(): void` | The card with one line per draft left behind: name, size, time, Restore / Discard | `openDraft`, `initDraftCard`, `main.js` | **DOM** |
+| `draftWhen` *local* | 27 | `(d: Date): string` | Time of a draft in the UI language | `renderDrafts` | pure |
+| `openDraft` *local* | 34 | `(d: Draft): void` | Restore a draft and go to the screen it was left at | `renderDrafts` | **view**, **DOM** |
+| `initDraftCard` | 40 | `(): void` | Wire the ✕ of the card: ask again next time | `main.js` | **DOM** |
+
+### `ui/flow.js`
+
+Approval Flow tab, input: FC groups, Fund Centers, pasting from Excel.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `cellOf` *local* | 19 | `(tr: HTMLElement, tag: string): AnyEl` | Append a cell holding one element of this kind | `inputOf`, `delOf`, `groupRow`, `fcRow` | **DOM** |
+| `inputOf` *local* | 21 | `(tr: HTMLElement, ph: string, edit: (id: string, field: any, v: string, after: After) => void, id: string, field: string, after: After): AnyEl` | A cell to type in, wired to an operation of app/ | `groupRow`, `fcRow` | **DOM** (listener) |
+| `delOf` *local* | 27 | `(tr: HTMLElement, tip: string, go: () => void): void` | The ✕ cell of a row | `groupRow`, `fcRow` | **DOM** (listener) |
+| `setVal` *local* | 29 | `(inp: AnyEl, v: string): void` | Write a value only when it differs: writing the same text would move the cursor to the end | `groupRow`, `fcRow` | **DOM** |
+| `setOptions` *local* | 31 | `(sel: AnyEl, list: string[][], value: string): void` | Fill a dropdown, only when the list differs from what is there | `fillGroupSelect`, `fillBmoSelect` | **DOM** |
+| `fillGroupSelect` *local* | 43 | `(sel: AnyEl, groupId: string \| null, full: boolean): void` | Group dropdown of one FC row: compact (no group + the chosen one) by default, full list while in use — keeps the DOM at F + G options instead of F × G | `fcRow` | **DOM** |
+| `fillBmoSelect` *local* | 48 | `(sel: AnyEl, g: Frozen<FcGroup>, full: boolean): void` | BMO dropdown of one group row, compact in the same way; a BMO that lost its ★ is shown as such | `groupRow` | **DOM** |
+| `lazySelect` *local* | 56 | `(sel: AnyEl, fill: (full: boolean) => void): void` | Load the full list when the dropdown is clicked or reached with Tab, compact it again on blur | `groupRow`, `fcRow` | **DOM** (listeners) |
+| `patchGroupOptionLabels` | 62 | `(g: Frozen<FcGroup>): void` | Patch this group's label in every FC dropdown that currently holds it | `groupRow` | **DOM** |
+| `groupRow` *local* | 71 | `(g: Frozen<FcGroup>): Row` | One group row: code / name, BMO (★ boxes), number of FCs, per-CIG toggle, delete. Its `_sync()` copies the data into the fields, so the row is reused after any change | `initFlow` | pure (creates elements; listeners call app/) |
+| `renderGroups` | 91 | `(): void` | Groups table for the filter text (`normKey` on both sides), or the empty hint; unchanged rows stay as they are | `dropGroup`, `renderFlow`, `revealRow`, `initFlow` | **DOM** |
+| `dropGroup` *local* | 98 | `(g: Frozen<FcGroup>): void` | Delete a group without rebuilding the table: the other rows stay where they are, even those that no longer match the filter | `groupRow` | **undo**, **DOM** |
+| `updateGroupCounts` *local* | 107 | `(): void` | Count the FCs of every group (also for rows that are not built), refresh the counts on screen and the card counters | `dropGroup`, `fcRow`, `dropFc`, `renderFlow`, `initFlow` | **view** (`fcCount`), **DOM** |
+| `fcRow` *local* | 117 | `(f: Frozen<Fc>): Row` | One FC row: code / name, group, delete; `_sync()` as in `groupRow` | `initFlow` | pure (creates elements; listeners call app/) |
+| `renderFcs` | 127 | `(): void` | FC table for the filter text (FC code/name, group code/name) | `renderFlow`, `revealRow`, `initFlow` | **DOM** |
+| `dropFc` *local* | 132 | `(f: Frozen<Fc>): void` | Delete a Fund Center in the same way | `fcRow` | **undo**, **DOM** |
+| `renderFlow` | 136 | `(opened?: boolean): void` | Draw the whole tab (groups, FCs, counts, result); rows and result blocks that did not change keep their elements. `opened` = the tab has just been opened, so the result rows rise one after another | `initFlow` | **DOM** |
+| `revealRow` *local* | 139 | `(kind: 'grp' \| 'fc', id: string): Row` | Bring a row into view with the cursor in its first field; a filter is cleared first | `gotoRow`, `initFlow` | **DOM** |
+| `gotoRow` | 147 | `(kind: 'grp' \| 'fc', id: string): void` | From the rule check to the row to fix: shows the input area if hidden, clears the filter, outlines the row | `initFlow` | **DOM** |
+| `wirePaste` *local* | 155 | `(sfx: string, run: (txt: string, header?: boolean) => string[] \| null): void` | Wire one paste box: open / close, the "first row is a header" guess (a manual choice wins), and Import. Lines to look at again stay listed in the box | `initFlow` | **DOM** |
+| `initFlow` | 183 | `(): void` | Register the tab with ui/nav.js; wire the two tables, filters, add / copy buttons and paste boxes | `main.js` | **DOM** |
+
+### `ui/labels.js`
+
+Texts of the fixed parts of the page and of the header buttons.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `key` *local* | 11 | `(el: Element, attr: string): TextKey` | Value of a `data-i18n*` attribute as a text key | `applyStatic` | pure |
+| `applyStatic` | 13 | `(): void` | Texts of the fixed parts of the page: `data-i18n*` attributes, `data-col` headers, title and language of the page, both language buttons, state labels | `main.js` | **DOM** |
+| `refreshStateLabels` | 25 | `(): void` | Labels of the buttons that show / hide something, from the state they are in | `initFlow`, `applyStatic`, `applyTblCollapsed`, `initOrg`, `initPagePanel`, `initResult` | **DOM** |
+| `docButtons` | 33 | `(): void` | Undo / Redo enabled while there are steps; red dot and tooltip on Save JSON while something is not in the file | `applyStatic`, `main.js` | **DOM** |
+
+### `ui/landing.js`
+
+Landing page and its popup.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `wait` *local* | 8 | `(ms: number): number` | A delay in ms, 0 when the user has turned animations off | `closeModal`, `chooseModule` | pure |
+| `landingEnter` *local* | 19 | `(): void` | Landing shown: clear the choosing state; open the intro popup once per version (`ob_seen` ≠ `APP_VER`) and once per session, else replay the slide-in of the two halves | `initLanding` | **DOM** |
+| `openModal` *local* | 27 | `(mode: 'intro' \| 'log' \| 'about'): void` | Open the popup in one of three layouts; blur + `inert` the landing behind it; focus the box itself (no focus ring) | `landingEnter`, `initLanding` | **DOM** |
+| `closeModal` | 34 | `(): void` | Close the popup, remember `ob_seen = APP_VER`, lift blur / inert after the exit transition; after the intro the two halves slide in again | `openDraft`, `initLanding` | **DOM**, **LS** |
+| `chooseModule` *local* | 46 | `(h: HTMLElement, m: View['mod']): void` | A half was clicked: it expands to the full width, then the module opens (at once under reduced motion) | `initLanding` | **DOM**, **view** |
+| `initLanding` | 52 | `(): void` | Register the landing; wire the two halves, the popup and its keys | `main.js` | **DOM** |
+
+### `ui/logo.js`
+
+The SVG logo pasted by the user: shown as an isolated image, flattened for the PDF.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `parseSvg` *local* | 12 | `(s: string): SVGElement \| null` | Parse as `image/svg+xml`; null when it is not a well-formed SVG | `parseLogo` | pure |
+| `parseLogo` *local* | 20 | `(code: string): Logo \| null` | Pasted SVG code → parsed root (missing `xmlns` added, own width/height dropped), aspect ratio and data URL; null when unreadable or without a size | `docLogo` | pure |
+| `svgUrl` *local* | 37 | `(root: Node): string` | Serialise an SVG to a `data:image/svg+xml` URL | `parseLogo`, `logoImage` | pure |
+| `docLogo` | 41 | `(code: string): Logo` | `parseLogo` remembering the last logo (the page is rebuilt on every keystroke) | `buildDocSvg`, `renderDPage` | pure (cache) |
+| `logoImage` | 47 | `(logo: Logo, forExport: boolean, box: Record<string, number>): SVGElement` | The logo as an isolated `<image>`: on screen always the same element, so typing never reloads it; for the PDF a copy made of `flattenLogo` | `drawHead` | **DOM** (moves the element) |
+| `flattenLogo` *local* | 56 | `(src: SVGElement): SVGElement` | Copy of the logo for svg2pdf, which re-reads the SVG and knows little CSS: `<style>` and `style=""` are parsed by the browser and written as attributes in the right order of precedence; scripts, event handlers, foreignObject, animations and every reference outside the file are dropped. Inner `put` | `logoImage` | pure (creates DOM) |
+
+### `ui/nav.js`
+
+Switching module and tab, and redrawing. Every screen registers itself here.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `addScreen` | 11 | `(name: string, s: AppScreen): void` | A screen registers itself: how to draw it, select in it, go to a place in it. That way ui/nav.js imports no screen | `initFlow`, `initLanding`, `initOrg`, `initPagePanel`, `initRules`, `initVline` | **view** |
+| `renderTab` | 18 | `(which: View['tab'], opened?: boolean): void` | Draw one tab of the flow module and clear its out-of-date flag; `opened` = it has just been opened | `renderAll`, `showTab` | **DOM**, **view** (`staleTabs`) |
+| `renderAll` | 21 | `(): void` | **The full redraw** (`port.draw`): mark every tab as out of date, then draw only the open module / tab; the others are drawn when opened | `openDraft`, `pickBox`, `main.js` | **DOM**, **view** (`staleTabs`) |
+| `showTab` | 27 | `(which: View['tab']): void` | Switch tab of the flow module (+ `<html data-tab>` for the print rules); draw it only when something changed since it was last drawn | `showModule`, `initNav`, `issueView`, `gotoCell` | **view** (`V.tab`), **DOM** |
+| `showModule` | 37 | `(m: View['mod']): void` | Switch module: landing, flow module or page; keeps `location.hash` in step | `openDraft`, `chooseModule`, `initNav`, `main.js` | **view** (`V.mod`), **DOM** |
+| `moduleFromHash` | 50 | `(): View['mod']` | Module named by `location.hash` (`#doc` / `#flow`), else landing | `initNav`, `main.js` | pure |
+| `select` | 53 | `(id: string \| null, focus?: boolean): void` | Select a box on the open screen (`port.select`) | `main.js` | **view** (`V.sel`), **DOM** |
+| `goTo` | 56 | `(tab: View['tab'], ...where: string[]): void` | Ask a screen to go to a place in it: a row, a cell | `issueView` | **view**, **DOM** |
+| `initNav` | 58 | `(): void` | Wire the tab buttons, the address (`#doc`, `#flow`) and the way back to the landing | `main.js` | **DOM** |
+
+### `ui/org.js`
+
+Chart tab: canvas, panel, hierarchy table.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `nodeEl` *local* | 17 | `(id: string): HTMLDivElement` | One box of the canvas (level colour, ★, branch badge, texts, +N collapsed pill), without its position and state classes; wires click / double click → `select`, pill → `toggleCollapse` | `renderCanvas` | pure (creates elements) |
+| `nodeMark` *local* | 39 | `(id: string): string` | Everything `nodeEl` reads: while it is the same, the box keeps its element | `renderCanvas` | pure |
+| `fadeDeleted` *local* | 45 | `(cv: HTMLElement): void` | The box just deleted fades out where it was, then removes itself | `renderCanvas` | **DOM**, timer |
+| `renderCanvas` | 51 | `(L: ChartLayout): void` | The canvas: one SVG path per connector and one `.node` per visible box, both kept between draws; position, `.sel` and one-shot animation classes are patched on the kept elements. Then zoom and minimap | `drawOrg`, `redrawBoxes` | **DOM**, **view** |
+| `renderPanel` *local* | 90 | `(): void` | Panel of the selected box: hint, or fields, level, headcount, ★, branch and actions, each wired to an operation of app/ | `drawOrg`, `pickBox` | **DOM** |
+| `unfocus` *local* | 148 | `(): void` | Show the whole chart again and keep the box in view | `renderPanel`, `initOrg` | **undo**, **DOM** |
+| `renderTable` *local* | 162 | `(L: ChartLayout): void` | Hierarchy table with fixed-width columns. The frame is rebuilt only when the columns change; otherwise only cells with a different text are written, so the scroll position stays. Draws nothing while the section is collapsed | `applyTblCollapsed`, `drawOrg`, `redrawBoxes` | **DOM** |
+| `applyTblCollapsed` *local* | 181 | `(): void` | Fold or unfold the hierarchy table; draws it when it is opened | `initOrg` | **DOM** |
+| `drawOrg` *local* | 189 | `(): void` | Draw the whole tab; a selected box that is no longer visible is let go | `initOrg` | **DOM**, **view** |
+| `redrawBoxes` *local* | 195 | `(): void` | While typing in the panel: canvas and table only, the panel and its cursor stay | `renderPanel` | **DOM**, **view** |
+| `pickBox` *local* | 199 | `(id: string \| null, focus?: boolean): void` | Select a box: patch classes and panel when it is on the canvas already; a new box pops in with a full redraw | `nodeEl`, `initOrg` | **view** (`V.sel`), **DOM** |
+| `applySelDom` *local* | 205 | `(): void` | Patch `.sel` on canvas nodes and minimap rects in place, then replay `.flash` on the selected node | `pickBox` | **DOM** |
+| `initOrg` | 214 | `(): void` | Register the tab; wire dragging the background, the toolbar and the hierarchy table | `main.js` | **DOM** |
+
+### `ui/page.js`
+
+The page on the screen: drawing, zoom, print warning.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `renderDoc` | 14 | `(): void` | Draw the page into `#docPage` at the current zoom (the SVG element stays the same between draws); update the zoom label and the print warning | `abortRowDrag`, `moveRowDrag`, `endRowDrag`, `cancelRowDrag`, `renderDPanel`, `renderDPage`, `renderDNotes` and 3 more | **DOM** |
+| `printedPt` *local* | 24 | `(): number` | Real size on paper, in points, of the text in the boxes (base size × shrink-to-fit scale) | `docIssue` | pure (reads `docView`) |
+| `docIssue` | 26 | `(): { tag: string, note: string }` | Will the page print badly? Text below `MIN_PRINT_PT` (with advice that fits the page: larger paper, landscape, stacking, automatic height) or a chart cut off by the page | `renderDocNote`, `docNoteTail`, `docPrint` | pure |
+| `renderDocNote` | 37 | `(): void` | Show or hide the warning on the toolbar and in the Page panel | `renderDoc`, `renderDPage` | **DOM** |
+| `docNoteTail` | 42 | `(): string` | The warning again, for the toast after a PDF download | `docPdf` | pure |
+| `applyDZoom` *local* | 50 | `(): void` | Apply screen zoom by resizing the page SVG (nothing is redrawn; may exceed the paper when `autoH`); update the % label | `renderDoc`, `dZoomTo`, `dZoomStep` | **DOM** |
+| `dFitScale` *local* | 55 | `(): number` | Scale at which the whole page (real height) fits the viewport | `clampDZoom`, `dZoomFit` | pure (reads DOM) |
+| `clampDZoom` *local* | 60 | `(z: number): number` | Clamp page zoom to [0.15, 4]; a very long automatic page may go down to the fitting scale | `dZoomTo`, `dAnimateZoomTo` | pure (reads DOM) |
+| `dZoomTo` | 65 | `(z: number): void` | Page zoom at once (ends a running animation) | `dZoomFit` | **view** (`dzoom`), **DOM** |
+| `dZoomFit` | 66 | `(): void` | Fit the whole page (real height) into the viewport | `initPage`, `initPagePanel` | **view**, **DOM** |
+| `dAnimateZoomTo` *local* | 73 | `(nz: number, ax?: number, ay?: number): void` | Smooth page zoom around a point of the viewport, as on the chart tab | `initPage` | **view** (`dzoomAnim`) |
+| `dZoomStep` *local* | 81 | `(): void` | One animation frame: ease 30 % toward the target, keep the anchor point fixed, loop until done | `dAnimateZoomTo` | **view**, **DOM** |
+| `initPage` | 92 | `(): void` | Wire the zoom buttons, the wheel and the print warning | `main.js` | **DOM** |
+
+### `ui/pagedrag.js`
+
+Mouse on the page: select, drag a box to another row, pan.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `startRowDrag` *local* | 15 | `(id: string, e: PointerEvent): RowDrag` | Start dragging a box between rows: remember where it was | `initPageDrag` | **view** |
+| `abortRowDrag` | 21 | `(): boolean` | Ctrl+Z while the mouse is held: the drag dies at once. True when the box had already moved; then cancelling the drag is all undo does | `step` | **view**, **DOM** |
+| `moveRowDrag` *local* | 30 | `(d: RowDrag, e: PointerEvent): void` | After 6 px, pointer → target row (never above the natural row) → PREVIEW only (`V.rowDrag`), drawn with row guides; the document is not touched while dragging | `initPageDrag` | **view**, **DOM** |
+| `endRowDrag` *local* | 40 | `(d: RowDrag): void` | Release: exactly ONE `setRowShift` when the row changed (one undo step); dropped on the original row → nothing is written, only the guides disappear | `initPageDrag` | **undo**, **DOM** |
+| `cancelRowDrag` *local* | 48 | `(d: RowDrag): void` | The pointer was taken away: drop the preview, the document was never touched | `initPageDrag` | **view**, **DOM** |
+| `initPageDrag` | 54 | `(): void` | Wire the pointer on the page: select, drag a box, drag the background | `main.js` | **DOM** |
+
+### `ui/pagedraw.js`
+
+Draws the printed page as SVG in mm.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `docColors` *local* | 19 | `(): { ĐB: string, CC: string, T1: string, T2: string, T3: string, T4: string, T5: string, T6: string, T7: string, T8: string }` | Level → fill colour of the chosen scheme | `buildDocSvg` | pure |
+| `docFont` | 20 | `(): DocFont` | Font entry of the document (CSS stack for the screen, alias used inside the exported SVG / PDF, name to ask for on the user's computer) | `buildDocSvg`, `docPdf` | pure |
+| `docT` *local* | 23 | `(k: TextKey): string` | A text PRINTED on the page, in the language of the document (`D.doc.lang`), not of the viewer | `docLevelName`, `drawHead` | pure |
+| `docLevelName` *local* | 25 | `(L: string): string` | Legend label: ĐB/CC translated, T1… as is | `drawHead` | pure |
+| `wrapText` *local* | 28 | `(str: string, maxW: number, size: number, weight: string, style: string, fam: string): string[]` | Word-wrap (breaking over-long words by character), keeping user line breaks | `fitLines`, `boxContent`, `drawHead`, `descLines` | pure |
+| `fitLines` *local* | 50 | `(str: string, maxW: number, size: number, minSize: number, maxLines: number, weight: string, style: string, fam: string): { lines: string[], size: number }` | Wrap; if more than `maxLines` shrink the font step-wise down to `minSize`; at the minimum keep wrapping (extra lines) — text is never truncated | `boxContent`, `drawHead` | pure |
+| `boxContent` *local* | 62 | `(n: Frozen<OrgNode>, fam: string, W: number): { dept, title, person, contentH: number, scale: number }` | Text blocks of one box inside the fixed height: dept ≤2 lines then shrink; title (+ level unless `hideLv`) 1 line then shrink; person = every entered line wrapped; if the total still overflows, all three blocks shrink together until they fit — the box never grows | `drawBox` | pure |
+| `svText` *local* | 80 | `(parent: Element, x: number, y: number, str: string, o: TextStyle): SVGElement` | SVG `<text>` with size/weight/style/anchor; underline drawn as a real `<line>` (svg2pdf ignores `text-decoration`) | `drawHead`, `drawBox`, `drawDesc`, `buildDocSvg` | pure (creates elements) |
+| `newPage` *local* | 93 | `(): PageDom` | An empty page with its layers, bottom to top: paper, header blocks, connectors, arrow heads, boxes, descriptions | `buildDocSvg` | pure (creates elements) |
+| `drawHead` *local* | 101 | `(P: { w: number, h: number }, fam: string, COL: Record<string, string>, logo: Logo \| null, forExport: boolean): PageDom['head']` | Everything above the chart: logo (8 mm, top left), title (wraps, then shrinks), document-code block, notes, level legend. `blocks` = the areas the chart has to avoid | `buildDocSvg` | pure (creates elements) |
+| `drawBox` *local* | 172 | `(id: string, x: number, y: number, hc: string, fam: string, COL: Record<string, string>): SVGElement` | One box: level colour, the three texts centred, note badge, headcount. A new field read here must join the box mark in `buildDocSvg` | `buildDocSvg` | pure (creates elements) |
+| `arrowPath` *local* | 199 | `(pts: number[][]): string` | Arrow head at the end of a connector as a filled path (svg2pdf prints no markers) | `buildDocSvg` | pure |
+| `descLines` *local* | 206 | `(text: string, fam: string): DescLine[]` | Wrapped lines of a description; a line starting with `#` is a heading | `buildDocSvg` | pure |
+| `drawDesc` *local* | 215 | `(id: string, x: number, y: number, height: number, lines: DescLine[], fam: string): SVGElement` | One description block | `buildDocSvg` | pure (creates elements) |
+| `buildDocSvg` | 229 | `(forExport: boolean, font?: DocFont): { svg: SVGElement, view: PageView }` | **Core of the module**: the page in mm. The chart starts right under the title and is pushed down only when a box (with badge) or a connector would touch the header blocks; fit-to-page (width only when `autoH`), page height grown to the content when `autoH`, row guides while dragging. On screen the same page is kept and only what differs is redrawn (`keyed`; a moved box only changes its `transform`); for the PDF everything is built new, with `font` = the set loaded for it. Returns the page and its measures | `renderDoc`, `docPdf` | **DOM**, **view** (the kept page) |
+
+### `ui/pagepanel.js`
+
+Chart Layout module: box panel and page panel.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `renderDPanel` | 17 | `(): void` | Panel of the selected box: department / title (+ show-level toggle), one person per line, level, headcount, note letter, stacking, ▲▼, description, add / reorder / delete | `endRowDrag`, `renderDNotes`, `drawBoxAndPage`, `drawNotes`, `renderDocAll` | **DOM** |
+| `renderDPage` | 71 | `(): void` | Panel of the page: paper, orientation, automatic height, font, colours, language of the printed labels, title, logo (pasted SVG), document-code fields, notes, what to show | `renderDocAll` | **DOM** |
+| `renderDNotes` *local* | 129 | `(): void` | Rows of the notes (letter + text + delete) in that panel | `renderDPage`, `drawNotes` | **DOM** |
+| `drawBoxAndPage` *local* | 144 | `(): void` | Page and box panel | `renderDPanel`, `dSelect` | **DOM** |
+| `drawNotes` *local* | 145 | `(): void` | After a change of the notes: their rows, the page and the letters in the box panel | `renderDPage`, `renderDNotes` | **DOM** |
+| `renderDocAll` | 146 | `(): void` | Draw the whole module: page, box panel, page panel | `initPagePanel` | **DOM** |
+| `dSelect` | 148 | `(id: string \| null, focus?: boolean): void` | Select a box on the page: `flash` for one already there, `pop` for a new one, then page and box panel | `initPageDrag`, `initPagePanel` | **view** (`V.sel`), **DOM** |
+| `initPagePanel` | 156 | `(): void` | Register the module; wire its toolbar and folding sections | `main.js` | **DOM** |
+
+### `ui/print.js`
+
+Printing and the PDF download.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `setPrintPage` *local* | 15 | `(): void` | Before every print (button, Ctrl+P, browser menu): `@page` = the document's paper in the layout module, A4 landscape in the flow module, plus the scale of the chart / vertical tree / hierarchy table (`--pz`, `--pvz`, `--ptz`) | `docPrint`, `initPrint` | **DOM** |
+| `docPrint` | 27 | `(): void` | Set the paper size and open the print dialog; afterwards repeat the print warning, if any | `initPrint` | **DOM**, print dialog |
+| `docPdf` | 32 | `(): Promise<void>` | Download the page as a vector PDF at its real size: running dots on the button; fonts = the real local font when `loadLocalFont` delivers it, else Liberation, registered with the browser and embedded under the same alias; unreadable local bytes → once more with Liberation; the toast says which font was embedded, or that the network failed. Inner `draw` | `initPrint` | **DOM**, **DL** |
+| `initPrint` | 55 | `(): void` | Wire Print, Download PDF and the event before printing | `main.js` | **DOM** |
+
+### `ui/result.js`
+
+Approval Flow tab, output: result table, explanation of each cell, rule check.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `renderFlowResult` | 25 | `(animate?: boolean): void` | Result table (group or FC view): `flowBlocks` filtered by `#resFilter`, at most `RES_ROW_CAP` rows, cells via `resolveRow` + `stepText` (red `.miss` = approver missing, `.dash` = no such step), unassigned-FC row, rule check; `<thead>` + one `<tbody>` per block (repeating header and unsplit blocks when printed). A block whose texts did not change keeps its element, and the scroll position stays; first 30 rows get a staggered `.rise` when `animate` | `groupRow`, `dropGroup`, `fcRow`, `dropFc`, `renderFlow`, `initFlow`, `refreshFlowResultSoon` and 1 more | **DOM** |
+| `resBlock` *local* | 66 | `(b: FlowBlock): HTMLTableSectionElement` | One block (group, or group × CIG, or FC) of the result table | `renderFlowResult` | pure (creates elements) |
+| `resTail` *local* | 80 | `(lines: string[][], cols: number): HTMLTableSectionElement` | Last lines of the result: rows left out by the cap, FCs without a group | `renderFlowResult` | pure (creates elements) |
+| `explainCell` *local* | 92 | `(e: MouseEvent): void` | Hovering a result cell: fills its tooltip with `whyText`, only when asked and again after every redraw: the same approver may now come from another rule | `initResult` | **DOM** |
+| `renderCheck` *local* | 103 | `(S: ApprovalState): void` | The rule-check button (colour, count) and, when open, the list above the table | `renderFlowResult`, `issueView`, `initResult` | **DOM** |
+| `issueView` *local* | 118 | `(S: ApprovalState, x: RuleIssue): IssueView` | One issue as text, chips that jump to rows / cells, and an optional action button | `renderCheck` | pure (creates handlers) |
+| `checkRow` *local* | 133 | `(v: IssueView, bad: boolean \| undefined): HTMLElement` | DOM of one line of the list (at most `CHECK_CHIPS` chips, then "+n") | `renderCheck` | pure (creates elements) |
+| `initResult` | 145 | `(): void` | Wire the result table: filter, explanation on hover, copy, view by group / FC, rule check | `main.js` | **DOM** |
+
+### `ui/rules.js`
+
+Flow Rules tab: matrix, role boxes, CIGs, mode switch.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `renderMatrix` *local* | 17 | `(): void` | 5 flows × 6 steps: locked BMO cells, chips, drop targets; own cells of a CIG in yellow with ↺; notes "Missing: …" and "changed by CI-…" | `renderCigs`, `renderRules` | **DOM** |
+| `chipTip` *local* | 68 | `(rb: Frozen<RoleBox> \| FixedBox \| null, inherited: boolean): string` | Tooltip of a chip: full text of the box, plus "follows Common" when it does | `chipEl`, `patchRoleChips` | pure |
+| `chipEl` *local* | 70 | `(flow: Flow, col: Step, scope: Scope, cell: Frozen<Cell>, inherited: boolean): HTMLDivElement` | One chip (scope label that cycles, ✕, title / person, "BMO below approves" tick for chart boxes with a ★ below, one-shot animation); faded when a CIG shows an inherited cell | `renderMatrix` | pure (creates elements) |
+| `patchRoleChips` *local* | 106 | `(rb: Frozen<RoleBox>): void` | Rewrite the chips of a role box while it is being typed in; the cursor stays | `renderRolePalette` | **DOM** |
+| `cardTop` *local* | 121 | `(rid: string, name: string, tag: string): HTMLDivElement` | First row of a palette card: drag handle, name, kind and number of cells using it | `fixedCard`, `renderRolePalette` | pure (creates elements) |
+| `fixedCard` *local* | 132 | `(rid: string, cls: string, name: string, hint: string): HTMLDivElement` | Card of a fixed box that cannot be deleted | `renderRolePalette` | pure (creates elements) |
+| `renderRolePalette` *local* | 139 | `(): void` | Palette: the fixed cards ("Vertical line of BMO" in vertical-line mode, "No such step" in both), then the role boxes (drag, usage, delete, fields) | `renderRules` | **DOM** |
+| `fillRolePick` *local* | 176 | `(): void` | "From chart" picker: all org boxes sorted by name | `renderRules` | **DOM** |
+| `renderModeToggle` *local* | 192 | `(): void` | Patch mode buttons' active state + note | `renderRules` | **DOM** |
+| `renderCigToggle` *local* | 200 | `(): void` | Scenario buttons; rebuilds only when CIG list changed, otherwise patches labels/active in place (prevents pressed-button "bounce"); note and "Follow Common everywhere" depend on `ownCount` | `renderCigs`, `renderRules` | **DOM** |
+| `renderCigs` *local* | 226 | `(): void` | CIG table: code, name, delete | `renderRules` | **DOM** |
+| `renderRules` | 250 | `(): void` | Redraw the whole tab: mode / CIG toggles, CIG table, matrix, palette, picker | `renderCigToggle`, `initRules` | **DOM** |
+| `gotoCell` *local* | 253 | `(cig: string, flow: Flow, col: Step): void` | From the rule check to the cell to fix: right rule table, scrolled into view, outlined | `initRules` | **view**, **DOM** |
+| `initRules` | 259 | `(): void` | Register the tab; wire mode buttons, "Follow Common everywhere", add buttons and folding sections | `main.js` | **DOM** |
+
+### `ui/shell.js`
+
+Shared by all modules: header buttons, shortcuts, what happens before the page closes.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `focusMark` *local* | 15 | `(): () => void` | Remember the field being typed in (by id, by table row, or by container + position) and return a function that puts the cursor back after a redraw | `step` | pure; the returned function: **DOM** (focus) |
+| `step` *local* | 31 | `(go: () => void): void` | One step of undo / redo from the keyboard or a button: during a row drag it cancels the drag only; otherwise the cursor goes back where it was | `initShell` | **undo**, **DOM** |
+| `initShell` | 37 | `(): void` | Wire the header (Undo, Redo, Save, Open, language), the shortcuts, and what happens before the page closes: write the draft, warn when unsaved | `main.js` | **DOM** |
+
+### `ui/vline.js`
+
+Vertical Line tab.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `vtext` *local* | 14 | `(el: HTMLElement, n: Frozen<VNode>): void` | Texts of one person on the vertical tree | `renderVline`, `patchVNodeText` | **DOM** |
+| `renderVline` *local* | 23 | `(): void` | Draw the tree: connectors, boxes (cyan = typed by hand, paper = imported, with ★), and refresh the import list | `initVline` | **DOM** |
+| `vselect` *local* | 56 | `(id: string \| null): void` | Select a person: patch classes and the panel | `renderVline`, `initVline` | **view** (`V.vsel`), **DOM** |
+| `renderVPanel` *local* | 63 | `(): void` | Panel of the selected person: hint, or 3 fields (read-only when imported) and actions | `vselect`, `initVline` | **DOM** |
+| `patchVNodeText` *local* | 95 | `(id: string): void` | Rewrite one box while it is being typed in; the cursor stays | `renderVPanel` | **DOM** |
+| `typeName` *local* | 101 | `(): void` | Cursor into the first field of the panel: whoever was just added gets typed in | `renderVPanel`, `initVline` | **DOM** |
+| `fillVImportPick` *local* | 103 | `(): void` | Import dropdown = ★ boxes not yet on the tree | `renderVline` | **DOM** |
+| `initVline` | 120 | `(): void` | Register the tab; wire add, import and dragging the background | `main.js` | **DOM** |
+
+### `ui/wintable.js`
+
+Long tables that build only the rows in view.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `winTable` | 9 | `<T extends { id: string }>(tbId: string, o: { attr: string, cols: number, row: (x: T) => Row }): WinTable<T>` | A long input table. Above `WIN.min` = 200 rows only the rows in view (plus `WIN.spare` = 16 on each side) exist, the rest are gap rows of the right height; the row holding the cursor always stays. `set(list)` shows a list, `drop(item)` removes one row, `row(id)` scrolls to a row and returns it (null when it is not listed or the table is hidden) | `initFlow` | **DOM**, listeners |
+
+### `ui/zoom.js`
+
+Chart tab: zoom and minimap.
+
+| Function | Line | Signature | Purpose | Used by | Side effects |
+|---|---|---|---|---|---|
+| `setWorld` | 9 | `(w: number, h: number): void` | Size of the drawn chart, before zoom | `renderCanvas` | **view** (`worldW`, `worldH`) |
+| `applyZoomView` | 15 | `(): void` | Apply current zoom: sizer = world×zoom, canvas `scale()`, % label | `renderCanvas`, `fitZoom`, `zoomStep` | **DOM** |
+| `fitScale` *local* | 21 | `(): number` | Scale at which the whole chart fits the viewport | `clampZoom`, `fitZoom` | pure (reads DOM) |
+| `clampZoom` *local* | 24 | `(z: number): number` | Clamp to [0.2, 2]; a chart that does not fit at 20 % may go down to the fitting scale | `fitZoom`, `animateZoomTo` | pure (reads DOM) |
+| `fitZoom` | 25 | `(): void` | Fit whole chart in viewport (instant; cancels pending animation) | `initZoom` | **view**, **DOM** |
+| `animateZoomTo` | 39 | `(nz: number, ax?: number, ay?: number): void` | Set animation target (anchor-preserving); starts rAF loop if idle | `initZoom` | **view** (`zoomAnim`) |
+| `zoomStep` *local* | 49 | `(): void` | One animation frame: ease 30% toward target, keep anchor, loop until <0.0015 | `animateZoomTo` | **view**, **DOM** |
+| `scrollNodeIntoView` | 64 | `(id: string \| null): void` | Center a box in the viewport (zoom-aware) | `renderPanel`, `unfocus` | **DOM** (scroll) |
+| `renderMinimap` | 79 | `(L: ChartLayout): void` | The minimap sizes itself to the chart aspect within a 200×150 budget; one kept rect per visible node | `renderCanvas` | **DOM**, **view** (`miniScale`) |
+| `miniSel` | 97 | `(r: Element, on: boolean): void` | Outline of the selected box on the minimap | `applySelDom`, `renderMinimap` | **DOM** |
+| `syncMiniView` *local* | 99 | `(): void` | Position viewport rectangle; auto-hide minimap when whole chart fits | `fitZoom`, `zoomStep`, `scrollNodeIntoView`, `renderMinimap`, `initZoom` | **DOM** |
+| `initZoom` | 112 | `(): void` | Wire the wheel, the zoom buttons and the minimap | `main.js` | **DOM** |
 
 ---
 
 ## Notes & cleanup log
 
-The first pass of this inventory (commit `fe0ad60`) flagged the items below; all of them were cleaned up in the follow-up commit, so the tables above describe the code **after** cleanup.
+History of this inventory. File and function names below are those of the time.
+
+The first pass of this inventory (commit `fe0ad60`) flagged the items below; all of them were cleaned up in the follow-up commit, so the tables describe the code **after** cleanup.
 
 | Finding | Resolution |
 |---|---|
@@ -507,4 +915,13 @@ Remaining observation (not a defect): `debounce` has exactly one consumer (`refr
 | Landing page + `MOD` dispatch in `renderAll` / `select` / `refreshView` | One tree, two modules; the org-tree mutators are shared unchanged. |
 | Chart-layout module (`11-doc.js`) | SVG page in mm; header / document-code block / notes / legend / badges / headcount / descriptions; shelf rows with drag-to-reorder + guides; fixed box height with shrinking text; two connector styles (spread / stacked group); SVG logo; auto page height; smooth zoom + pan; print via `@page`; vector PDF via jsPDF + svg2pdf with embedded Liberation fonts. |
 
-*Every table above is generated from the current source; each row's line number is verified to start the named function.*
+### Four layers of ES modules (v15)
+
+| Change | Notes |
+|---|---|
+| 16 classic scripts sharing one global scope → 49 ES modules in `core/`, `platform/`, `app/` and `ui/`, plus `main.js` (entry point) and `boot.js` | Still no build step. The user sees no difference: old and new version were run side by side on the same random operations, files, screens and PDFs. |
+| The document is one object with two handles, `W` to write (only in `core/`) and `D` to read | Replaces the globals `nodes`, `fcGroups`, `ruleGrids`… Writing it from a screen used to be a matter of discipline, now it is a red check. |
+| View state (`sel`, `curTab`, `MOD`…) → `V`; file name, unsaved flag, draft id → `session` | Same values, same lifetime. |
+| Commands and operations are separate functions: `core/` changes the data, `app/` wraps that in `mutate` and speaks to the user | For example `placeRole` and `dropRole`. |
+| What a paste or a broken file has to say is data (`notes`, `DataError`), turned into sentences by `noteText` / `errText` | `core/` needs no dictionary. |
+| `types.d.ts` + `tsc`, and `tests/layers.test.mjs`, run on every PR | See [ARCHITECTURE.md](ARCHITECTURE.md). |
